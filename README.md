@@ -7,3 +7,5 @@ Application de comptes rendus mensuels par école.
 - `manifest.json`, `sw.js`, `icone-*.png` : installation sur téléphone et ouverture sans Internet.
 
 Aucune donnée n'est dans ce dépôt : elles sont dans la base Firebase, accessibles seulement après connexion.
+
+Pour modifier l'application : changer les fichiers de `source/`, lancer `source/construire.py` (la commande est en première ligne du fichier), puis envoyer le tout.
