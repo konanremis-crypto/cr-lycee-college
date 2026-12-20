@@ -122,7 +122,8 @@
   try { fs.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch { /* navigation privée */ }
   auth.languageCode = 'fr';
   let quitte = false;
-  async function sortir() { quitte = true; try { await auth.signOut(); } catch { /* on recharge quand même */ } location.replace(location.pathname); }
+  /* avant de partir : tout ce qui est saisi est remis à la base ; ce qui n'a pas pu l'être reste gardé sur l'appareil */
+  async function sortir() { quitte = true; try { window.CR?.vider(); for (let i = 0; i < 40 && window.CR && !CR.fini(); i++) await new Promise(r => setTimeout(r, 100)); } catch { /* le journal garde la saisie */ } try { await auth.signOut(); } catch { /* on recharge quand même */ } location.replace(location.pathname); }
   let uMoi, uTous, uEnv;
   auth.onAuthStateChanged(async u => {
     if (!u) { if (me && !quitte) return location.replace(location.pathname); connu = true; passe = false; if (veut && !$('lg-i')) connexion(); return; }
@@ -218,7 +219,7 @@
   const provisoire = () => { const c = 'abcdefghjkmnpqrstuvwxyz23456789', a = crypto.getRandomValues(new Uint32Array(8)); return [...a].map(x => c[x % c.length]).join(''); };
   const COLS = ['ecoles', 'mois', 'rapports', 'actions', 'presences'];
   window.CR_EXT = {
-    etat, reprise, photo: () => me?.mail === ADMIN.mail,
+    etat, reprise, uid: () => me?.uid, photo: () => me?.mail === ADMIN.mail,
     photos: pagePhotos, accueil: ico => peutEnvoyer() ? `<a class="btn pri gros phb" href="#photos">${ico}${resp() ? aSaisir() ? `Photos de CR à saisir : ${aSaisir()}` : 'Photos des CR' : 'Envoyer la photo d’un CR'}</a>` : '',
     navPhotos: l => peutEnvoyer() ? l('photos', 'Photos des CR', 0, aSaisir() ? `<span class="nb">${aSaisir()}</span>` : '') : '',
     nav: l => resp() ? l('utilisateurs', 'Utilisateurs') : '',
@@ -262,7 +263,7 @@
           app = firebase.initializeApp(CFG, 'ajout' + Date.now()); await app.auth().setPersistence(firebase.auth.Auth.Persistence.NONE);
           const r = await app.auth().createUserWithEmailAndPassword(mail, mdp);
           await fs.doc('membres/' + r.user.uid).set({ mail, nom, role: d.role, actif: true, mustChange: true, cree: Date.now() });
-          const tel = mail.endsWith(DOM) ? lisible(mail) : '';
+          CR.oublier(); const tel = mail.endsWith(DOM) ? lisible(mail) : '';
           CR.envoyer('Accès à CR Lycée-Collège', `*CR Lycée-Collège*\nBonjour ${nom},\nVoici votre accès pour remplir les comptes rendus.\n\nInstaller l’application : ${location.origin + location.pathname}#installer\nIdentifiant : ${lisible(mail)}\nMot de passe provisoire : ${mdp}\n\nÀ la première connexion, vous choisirez votre propre mot de passe.`, tel ? [{ n: nom, t: tel }] : []); if (tel) { CR.modal().num = tel; CR.showModal(); }
         } catch (e) { b.disabled = false; toast(e?.code === 'permission-denied' ? 'Création refusée : seul un responsable peut ajouter une personne.' : erreur(e)); }
         app?.delete?.();

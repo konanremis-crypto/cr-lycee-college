@@ -58,12 +58,35 @@ const D = { ecoles: {}, mois: {}, rapports: {}, actions: {}, presences: {} }, RA
 const ready = {}; let db = null, dl = null, unsub = [], subY = null, down = false, stale = false, dead = false;
 const isReady = () => db && !dead && Object.keys(D).every(k => ready[k]);
 
+/* ---------- Rien ne se perd ----------
+   Deux gardes sur l'appareil, propres à chaque compte : le journal des écritures pas encore confirmées, et les brouillons
+   des fenêtres remplies mais pas enregistrées. Ils survivent à la fermeture, au rechargement et à la déconnexion. */
+const quiG = () => window.CR_EXT?.uid?.() || 'local';
+const lireG = n => { try { return JSON.parse(localStorage.getItem(`cr-${n}:${quiG()}`) || '{}') || {}; } catch { return {}; } };
+const ecrireG = (n, o) => { try { if (Object.keys(o).length) localStorage.setItem(`cr-${n}:${quiG()}`, JSON.stringify(o)); else localStorage.removeItem(`cr-${n}:${quiG()}`); } catch { /* stockage fermé ou plein */ } };
+function noterJ(path, p) { const o = lireG('journal'); if (p) o[path] = { p, an: subY, t: Date.now() }; else if (o[path]) delete o[path]; else return; ecrireG('journal', o); }
+let rejoue = null;
+function rejouer() { /* à l'ouverture : ce qui n'était pas confirmé repart */
+  if (!isReady() || rejoue === subY) return; rejoue = subY; const o = lireG('journal');
+  for (const [path, x] of Object.entries(o)) { const [c, i] = path.split('/'); if (pend[path] || busy[path] || Date.now() - x.t < 3000 || !D[c] || (!['ecoles', 'mois'].includes(c) && x.an !== subY)) continue; put(c, i, x.p); }
+}
+const BR = { action: 'Action', reua: 'Réunion des ados', aut: 'Autres activités', frere: 'Frère', ecole: 'École', colr: 'Texte de réunion des ados', cold: 'Texte de réunion du dimanche', colf: 'Liste de frères à coller', wa: 'CR à coller', suivre: 'École à suivre', xnew: 'Nouvelle personne' };
+const cleB = (k, d) => [k, d.id || d.i || 'neuf', d.r || d.e || d.dep || d.ecole || ''].join('|');
+function garderB() { const m = S.modal; if (!m || !BR[m.k]) return; const o = lireG('brouillons'); o[m.cle] = { k: m.k, d: m.d, t: Date.now() }; ecrireG('brouillons', o); S.nb = Object.keys(o).length; }
+function oublierB(cle) { const o = lireG('brouillons'); if (o[cle]) { delete o[cle]; ecrireG('brouillons', o); } S.nb = Object.keys(o).length; }
+function nomB({ k, d }) {
+  const q = d.date ? fdate(d.date) : '', e = d.ecole || d.e; let t = BR[k], x = '';
+  if (k === 'aut') { t = AU[d.r]?.t || t; x = [d.lieu, d.mensuel ? lm(d.mois) : q].filter(Boolean).join(', '); } else if (k === 'reua') x = `N° ${d.num || '?'}${q ? ', ' + q : ''}`; else if (k === 'frere') x = [d.nom, e && ecole(e).nom].filter(Boolean).join(', '); else if (k === 'ecole') x = d.nom || ''; else if (d.txt || d.t) x = String(d.txt || d.t).replace(/\s+/g, ' ').slice(0, 60); else x = [e && ecole(e).nom, q].filter(Boolean).join(', ');
+  return [t, x];
+}
+const blocB = () => { const l = Object.entries(lireG('brouillons')).sort((a, b) => b[1].t - a[1].t); return l.length ? `<section class="card brl"><h2>${l.length > 1 ? `${l.length} saisies non enregistrées` : 'Une saisie non enregistrée'}</h2><p class="mut">Gardées sur cet appareil jusqu’à ce que vous les enregistriez ou les effaciez.</p>${l.map(([c, b]) => { const [t, x] = nomB(b); return `<div class="row"><span><b>${E(t)}</b><small>${E(x)}</small></span><span class="acts">${btn('brep', 'Reprendre', `data-c="${E(c)}"`, 'pri')}${btn('beff', S.bsur === c ? 'Confirmer' : 'Effacer', `data-c="${E(c)}"`, 'dan')}</span></div>`; }).join('')}</section>` : ''; };
+
 /* ---------- Enregistrement : une écriture à la fois par document ---------- */
 const pend = {}, busy = {}; let failed = false;
 function put(col, id, patch, base = {}) {
   if (!isReady()) return toast('Données non chargées : rien n’a été enregistré. Réessayez dans un instant.');
   const path = col + '/' + id;
-  pend[path] = pend[path] ? merge(pend[path], patch) : RAW[col][id] ? patch : merge(base, patch);
+  pend[path] = pend[path] ? merge(pend[path], patch) : RAW[col][id] ? patch : merge(base, patch); noterJ(path, pend[path]);
   D[col][id] = merge(D[col][id] || {}, pend[path]);
   clearTimeout(busy[path]?.t); if (busy[path]?.run) return sync();
   busy[path] = { t: setTimeout(() => flush(col, id), 600) }; sync();
@@ -74,7 +97,7 @@ async function flush(col, id) {
   const full = { ...p, maj: new Date().toISOString() };
   try {
     if (RAW[col][id]) await db.doc(path).update(full); else await db.doc(path).set(full);
-    RAW[col][id] = merge(RAW[col][id] || {}, full); failed = false; delete busy[path];
+    RAW[col][id] = merge(RAW[col][id] || {}, full); failed = false; delete busy[path]; noterJ(path, pend[path]);
     if (pend[path]) flush(col, id);
   } catch (e) {
     pend[path] = pend[path] ? merge(p, pend[path]) : p; delete busy[path]; failed = true;
@@ -193,7 +216,7 @@ const rowS = (e, m) => { const x = ecole(e), s = statut(e, m), n = etapes(e, m).
 const V = {
   accueil() {
     const t = (h, n, i, c, x = '', s = '') => `<a class="tile ${x}" style="--c:${c}" href="#${h}">${i}<b>${n}${s ? `<small>${s}</small>` : ''}</b></a>`;
-    return `<div class="vh"><h1>Choisissez un groupe</h1></div>${window.CR_EXT ? CR_EXT.accueil?.(icoPhoto) || '' : `<a class="btn pri gros phb" href="#photo">${icoPhoto}Saisir un CR à partir d’une photo</a>`}<div class="tiles home acc">${Object.entries(DEP).map(([k, n]) => t(k, n[0], ICO[k], `var(--${k})`)).join('')}${t('ados', ADO[0], '<svg viewBox="0 0 48 48"><circle cx="24" cy="15" r="7"/><path d="M11 41c0-9 5-14 13-14s13 5 13 14"/><circle cx="8" cy="21" r="4"/><circle cx="40" cy="21" r="4"/><path d="M2 37c0-5 2-8 6-8M46 37c0-5-2-8-6-8"/></svg>', 'var(--ados)', '', ADO[1])}${t('autres', AUT, icoPri, 'var(--autres)')}${t('global', 'CR global', '<svg viewBox="0 0 48 48"><path d="M6 42h36M11 42V26h7v16M21 42V14h7v28M31 42V20h7v22"/></svg>', 'var(--navy)', 'glob')}</div>`;
+    return `<div class="vh"><h1>Choisissez un groupe</h1></div>${blocB()}${window.CR_EXT ? CR_EXT.accueil?.(icoPhoto) || '' : `<a class="btn pri gros phb" href="#photo">${icoPhoto}Saisir un CR à partir d’une photo</a>`}<div class="tiles home acc">${Object.entries(DEP).map(([k, n]) => t(k, n[0], ICO[k], `var(--${k})`)).join('')}${t('ados', ADO[0], '<svg viewBox="0 0 48 48"><circle cx="24" cy="15" r="7"/><path d="M11 41c0-9 5-14 13-14s13 5 13 14"/><circle cx="8" cy="21" r="4"/><circle cx="40" cy="21" r="4"/><path d="M2 37c0-5 2-8 6-8M46 37c0-5-2-8-6-8"/></svg>', 'var(--ados)', '', ADO[1])}${t('autres', AUT, icoPri, 'var(--autres)')}${t('global', 'CR global', '<svg viewBox="0 0 48 48"><path d="M6 42h36M11 42V26h7v16M21 42V14h7v28M31 42V20h7v22"/></svg>', 'var(--navy)', 'glob')}</div>`;
   },
   /* un département : deux entrées, les saisies d'un côté, les bilans en chiffres de l'autre */
   dep(k) {
@@ -737,7 +760,7 @@ function rtEcrit(t, fini) {
   if (x.rc) { const a = rtCalc(), n = { n: rtDoc().cr?.[x.rc]?.n ?? a?.cr?.[x.rc]?.n ?? '' }; return rtPut({ cr: { [x.rc]: x.mm ? { ...n, mo: { [x.mm]: { [x.c]: t.value } } } : { ...n, [x.c]: t.value } } }); }
   if (!x.rt) return; const h = t.value.trim(); let v = null;
   if (h) { v = x.t2 === 't' ? /^\d+$/.test(h) ? +h * 60 : lireDuree(h) : num(h); if (v == null) { if (fini) { t.setAttribute('aria-invalid', true); toast(x.t2 === 't' ? 'Écrivez le temps ainsi : 83 h 10.' : 'Écrivez un nombre entier.'); } return; } }
-  t.removeAttribute('aria-invalid'); if (x.t2 === 't' && !fini) return;
+  t.removeAttribute('aria-invalid');
   const a = rtCalc(); rtPut({ v: { [x.rt]: v != null && v === a?.[x.rt] ? null : v } });
   if (fini) { const w = rtV(x.rt, a); t.value = x.t2 === 't' ? rtF(w, 't') : w ?? ''; } t.parentNode.querySelector('.calc').textContent = rtInfo(x.rt, a, x.t2);
   const k = x.rt.slice(0, -1), q = document.querySelector(`[data-rv="${k}"]`); if (q) { const y = rtV(k + 0, a), y1 = rtV(k + 1, a); q.textContent = y != null && y1 != null ? sg(y1 - y) : '–'; }
@@ -836,7 +859,9 @@ function ecarts({ e, m, r }) {
   for (const c of r.cr) rows.push([`CR ${c.n}`, li((R.cr || []).find(x => norm(x.n) === norm(c.n))), li(c)]); if (r.out.crd) rows.push(['CR du dirigeant de l’école', li(R.crd), li(r.out.crd)]); if (r.out.note) rows.push(['Remarque du dirigeant', R.crd?.note || '', r.out.note]);
   return rows;
 }
+const garderT = () => setTimeout(() => ecrireG('texte', S.colT?.trim() ? { t: S.colT } : {}), 0);
 V.coller = () => {
+  S.colT ??= lireG('texte').t || '';
   const t = S.colT || '', l = t.trim() && S.colV ? lireColle(t) : [], bon = l.filter(x => !x.err);
   return head('Coller un CR', 'L’école et le mois sont reconnus tout seuls.') + `<p class="note">Vous avez la photo d’un CR ? ${lienPhoto() ? 'Touchez « Photo d’un CR » : Claude la lit et vous rend un texte à coller ici.' : window.CR_EXT?.accueil?.('') ? '<a href="#photos">Envoyez-la au responsable</a> depuis l’application.' : 'Envoyez-la au responsable principal : il la fait lire par Claude.'} Vous pouvez aussi coller la réponse d’un missionnaire reçue par WhatsApp. Plusieurs CR à la suite sont acceptés.</p>
   <label class="f"><span>Texte du CR</span><textarea class="in" id="col-t" style="min-height:${l.length ? 120 : 240}px" placeholder="CR LMA - Novembre 2026&#10;Disciples fin Novembre : 31&#10;Invités : 40">${E(t)}</textarea></label>
@@ -1015,10 +1040,16 @@ let opener;
 function showModal(keep) {
   const s = $('sheet'); if (!S.modal) { if (!s.hidden) { s.hidden = true; opener?.focus?.(); } return; }
   const [t, b, f] = M[S.modal.k](S.modal.d), p = $('pn'), y = p.scrollTop; if (s.hidden) opener = document.activeElement;
-  p.innerHTML = `<div class="ch"><h2 id="mt">${t}</h2><button type="button" class="x" data-a="close" aria-label="Fermer">×</button></div>${b}${f ? `<div class="acts" style="margin-top:16px">${f}</div>` : ''}`; p.setAttribute('aria-labelledby', 'mt'); s.hidden = false; if (keep) p.scrollTop = y; else p.focus();
+  p.innerHTML = `<div class="ch"><h2 id="mt">${t}</h2><button type="button" class="x" data-a="close" aria-label="Fermer">×</button></div>${S.modal.repris ? `<div class="note rep"><span><b>Saisie reprise.</b> Elle n’était pas encore enregistrée.</span>${btn('bneuf', 'Effacer et recommencer')}</div>` : ''}${b}${f ? `<div class="acts" style="margin-top:16px">${f}</div>` : ''}`; p.setAttribute('aria-labelledby', 'mt'); s.hidden = false; if (keep) p.scrollTop = y; else p.focus();
 }
-const open = (k, d) => { S.modal = { k, d }; showModal(); };
-const close = () => { S.modal = null; showModal(); render(true); };
+/* ouvrir : une saisie laissée en plan est reprise ; « neuf » = contenu lu dans un texte, gardé tout de suite */
+const open = (k, d, neuf) => {
+  const cle = neuf ? `${k}|lu${Date.now()}|` : cleB(k, d), b = !neuf && BR[k] && lireG('brouillons')[cle]; S.modal = { k, d: b ? { ...b.d, err: d.err } : d, cle, repris: !!b && !d.err, d0: b ? structuredClone(d) : null };
+  if (neuf) garderB(); showModal();
+};
+/* fermer() : la personne quitte la fenêtre, la saisie reste en brouillon ; close() : enregistré ou supprimé, le brouillon s'efface */
+const fermer = () => { const m = S.modal, g = m && BR[m.k] && lireG('brouillons')[m.cle]; S.modal = null; showModal(); render(true); if (g) toast('Saisie gardée, pas encore enregistrée. Vous la retrouverez ici et sur l’accueil.'); };
+const close = () => { if (S.modal) oublierB(S.modal.cle); S.modal = null; showModal(); render(true); };
 
 /* ---------- Actions ---------- */
 const idF = () => 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -1031,7 +1062,11 @@ const A = {
   finenv(d) { if (statut(d.e, S.m) !== 't') A.statut({ s: 'termine' }); A.envcr(d); },
   goto(d) { $(d.i)?.scrollIntoView({ block: 'center' }); $(d.i)?.querySelector('input,textarea')?.focus({ preventScroll: true }); },
   meet(d) { const x = day(S.pd); do x.setDate(x.getDate() + +d.n); while (![3, 5].includes(x.getDay())); S.pd = iso(x); S.m = S.pd.slice(0, 7); subscribe(); render(true); },
-  close, mdate() { open('mdate', { date: limite(S.m) }); }, savedate() { put('mois', S.m, { date: S.modal.d.date || '' }); close(); },
+  close: () => fermer(),
+  bneuf() { const m = S.modal; oublierB(m.cle); m.d = m.d0 || {}; m.repris = false; showModal(); },
+  brep(b) { const x = lireG('brouillons')[b.c]; if (!x) return render(true); if (x.k === 'aut' || x.k === 'reua') { const y = (x.d.date || x.d.mois || '').slice(0, 7); if (y && annee(y) !== annee(S.m)) { S.m = y; subscribe(); } } S.modal = { k: x.k, d: x.d, cle: b.c }; showModal(); },
+  beff(b) { if (S.bsur !== b.c) { S.bsur = b.c; return render(true); } S.bsur = ''; oublierB(b.c); render(true); toast('Saisie effacée.'); },
+  mdate() { open('mdate', { date: limite(S.m) }); }, savedate() { put('mois', S.m, { date: S.modal.d.date || '' }); close(); },
   action(d) { if (d.id) { const a = D.actions[d.id]; return open('action', { ...structuredClone(a), id: d.id, v: { ...a.v } }); } const m = S.m === NOW.slice(0, 7) ? NOW : iso(new Date(+S.m.slice(0, 4), +S.m.slice(5), 0, 12)); open('action', { dep: d.d, ecole: d.e || '', date: S.m > NOW.slice(0, 7) ? NOW : m, mois: S.m, type: 'salle', v: {} }); },
   quand(b) {
     const d = S.modal.d, av = quandA(d); if (!av && d.date && annee(d.date.slice(0, 7)) === subY) d.mois = d.date.slice(0, 7);
@@ -1073,9 +1108,9 @@ const A = {
     const d = S.modal.d, v = Object.fromEntries(FR.map(([k]) => [k, String(d[k] ?? '').trim()])); if (!d.e) return toast('Choisissez l’école.'); if (!v.nom) return toast('Écrivez le nom et les prénoms.');
     if (!isReady()) return toast('Données non chargées : rien n’a été enregistré. Réessayez dans un instant.'); v.nouveau = d.nouveau || '';
     const la = freres(d.e).find(([i, f]) => !(i === d.i && d.e === d.e0) && norm(f.nom) === norm(v.nom) && (norm(f.classe || '') === norm(v.classe) || (d.neuf && (!f.classe || !v.classe)))); if (la && (!d.neuf || la[1].nouveau)) return toast(la[1].nouveau && d.neuf ? `Déjà noté parmi les nouveaux frères de ${lm(la[1].nouveau)}.` : 'Cette personne est déjà dans la liste de cette école.');
-    if (la) { put('ecoles', d.e, { freres: { [la[0]]: Object.fromEntries(Object.entries(v).filter(([k, x]) => x && k !== 'nom')) } }); toast(`${la[1].nom} était déjà dans la liste : noté comme nouveau frère.`); return b.n ? (render(true), A.frere({ e: d.e, n: 1, c: d.choix })) : close(); }
+    if (la) { put('ecoles', d.e, { freres: { [la[0]]: Object.fromEntries(Object.entries(v).filter(([k, x]) => x && k !== 'nom')) } }); toast(`${la[1].nom} était déjà dans la liste : noté comme nouveau frère.`); oublierB(S.modal.cle); return b.n ? (render(true), A.frere({ e: d.e, n: 1, c: d.choix })) : close(); }
     if (d.i && d.e !== d.e0) { put('ecoles', d.e, { freres: { [d.i]: { ...v, ...(d.retire ? { retire: true } : {}) } } }); put('ecoles', d.e0, { freres: { [d.i]: null } }); toast(`${v.nom} passe à ${ecole(d.e).nom}.`); return close(); }
-    put('ecoles', d.e, { freres: { [d.i || idF()]: v } }); toast(`${v.nom} : enregistré.`); if (b.n) { const ne = d.nouveau; render(true); A.frere({ e: d.e, n: d.neuf ? 1 : '', c: d.choix }); if (d.neuf) { S.modal.d.nouveau = ne; showModal(true); $('m-nom').focus(); } } else close();
+    put('ecoles', d.e, { freres: { [d.i || idF()]: v } }); toast(`${v.nom} : enregistré.`); if (b.n) { oublierB(S.modal.cle); const ne = d.nouveau; render(true); A.frere({ e: d.e, n: d.neuf ? 1 : '', c: d.choix }); if (d.neuf) { S.modal.d.nouveau = ne; showModal(true); $('m-nom').focus(); } } else close();
   },
   delfrere() { const d = S.modal.d; if (!d.sure) { d.sure = true; return showModal(true); } const g = ecole(d.e0).freres?.[d.i]?.nouveau; put('ecoles', d.e0, { freres: { [d.i]: g ? { retire: true } : null } }); toast(g ? 'Retiré de la liste de l’école. Son nom reste dans « Nouveaux frères ».' : 'Personne retirée de la liste.'); close(); },
   remfrere() { const d = S.modal.d; put('ecoles', d.e0, { freres: { [d.i]: { retire: false } } }); toast('De nouveau dans la liste de l’école.'); close(); },
@@ -1100,7 +1135,7 @@ const bas = appliquer(d.e, S.m, r); toast(bas.length ? `CR rempli. ${bas.length}
     const m = S.m >= NOWM ? NOW : finMois(S.m), date = annee(m.slice(0, 7)) === subY ? m : finMois(S.m), vides = deja => tousMiss().filter(n => !deja.some(x => norm(x.n) === norm(n))).map(n => ({ n, h: '', m: '' }));
     if (d.r === 'dimanches') { const x = day(date); x.setDate(x.getDate() - x.getDay()); return open('aut', { r: d.r, date: iso(x), hd: '14:00', hf: '16:00', ec: ecolesD([]), presents: '', absents: '', total: '', sujets: '', auto: true }); }
     if (d.id && D.actions[d.id].type === 'dimanche') { const a = D.actions[d.id]; return open('aut', { ...structuredClone(a), r: 'dimanches', id: d.id, ec: ecolesD((a.ec || []).map(x => ({ n: x.n, nb: x.nb ?? '' }))), auto: a.total == null || a.total === dimTot(a) }); }
-    if (!d.id) return open('aut', { r: d.r, date, mois: date.slice(0, 7), lieu: '', presents: '', auto: true, parts: vides([]) });
+    if (!d.id) return open('aut', { r: d.r, date, mois: date.slice(0, 7), lieu: '', presents: '', auto: true, parts: vides([]).length ? vides([]) : [{ n: '', h: '', m: '' }] });
     const a = D.actions[d.id], p = (a.parts || []).map(x => ({ n: x.n, h: H(x.t), m: MN(x.t) })), n = nomsA(a.presents).length;
     open('aut', { r: auK(a), id: d.id, date: a.date, mensuel: !!a.mensuel, mois: a.mois, lieu: a.lieu || '', presents: a.presents || '', th: H(a.temps), tm: MN(a.temps), vh: H(a.volume), vm: MN(a.volume), auto: a.volume == null || a.volume === a.temps * n, parts: [...p, ...vides(p)] });
   },
@@ -1116,7 +1151,7 @@ const bas = appliquer(d.e, S.m, r); toast(bas.length ? `CR rempli. ${bas.length}
     const av = [], deja = auL('dimanches').find(([, a]) => a.date === o.date), n = nomsA(o.presents).length, vides = o.ec.filter(x => x.nb === ''), c = dimTot(o);
     if (deja) av.push('Cette réunion est déjà notée : en enregistrant, vous la remplacez.'); if (!o.date) av.push('Date non trouvée : indiquez-la.'); if (vides.length) av.push(`Sans nombre : ${vides.map(x => x.n).join(', ')}.`); if (o.nm != null && o.nm !== n) av.push(`Le texte annonce ${o.nm} missionnaires, mais en cite ${n}.`);
     if (o.total != null && o.total !== c) av.push(`Le texte donne un total de ${o.total}, mais ${dimInfo(o)}.`); if (!o.sujets) av.push('Sujets traités non renseignés.');
-    open('aut', { r: 'dimanches', id: deja?.[0], date: o.date || '', hd: o.hd || '', hf: o.hf || '', ec: ecolesD(o.ec), presents: o.presents, absents: o.absents, sujets: o.sujets, total: o.total ?? c ?? '', auto: o.total == null || o.total === c, avis: av.length ? av : ['Tout a été trouvé.'] });
+    if (S.modal?.k === 'cold') oublierB(S.modal.cle); open('aut', { r: 'dimanches', id: deja?.[0], date: o.date || '', hd: o.hd || '', hf: o.hf || '', ec: ecolesD(o.ec), presents: o.presents, absents: o.absents, sujets: o.sujets, total: o.total ?? c ?? '', auto: o.total == null || o.total === c, avis: av.length ? av : ['Tout a été trouvé.'] }, 1);
   },
   saveaut(b) {
     const d = S.modal.d, me = d.r === 'chambre' && !!d.mensuel, u = AU[d.r]; if (!isReady()) return toast('Données non chargées : rien n’a été enregistré. Réessayez dans un instant.');
@@ -1166,7 +1201,7 @@ const bas = appliquer(d.e, S.m, r); toast(bas.length ? `CR rempli. ${bas.length}
     if (deja) av.push(`La réunion N° ${o.num} est déjà notée : en enregistrant, vous la remplacez.`); else if (!o.num) av.push(`Numéro non trouvé : le ${base.num} est proposé.`);
     if (!o.date && !base.date) av.push('Date non trouvée : indiquez-la.'); if (o.ados == null) av.push('Nombre d’adolescents non trouvé.'); if (o.adultes == null) av.push('Nombre d’adultes non trouvé.'); if (o.compte) av.push('Le nombre d’adultes est compté d’après la liste des noms.');
     if (o.total != null && o.ados != null && o.adultes != null && totA(o) !== o.total) av.push(`Le texte donne un total de ${o.total}, mais l’addition fait ${totA(o)}.`); if (!o.presents) av.push('Liste des adultes présents non trouvée.'); if (!o.sujets) av.push('Sujets traités non trouvés.');
-    if (o.somme) av.push(`Dépenses additionnées : ${argent(o.depenses)}.`); const { total, compte, somme, ...v } = o; if (S.v === 'coller') { S.colT = ''; S.colV = false; } open('reua', { ...avecDuree({ ...base, ...v }), avis: av.length ? av : ['Tout a été trouvé.'], non: x.non });
+    if (o.somme) av.push(`Dépenses additionnées : ${argent(o.depenses)}.`); const { total, compte, somme, ...v } = o; if (S.v === 'coller') { S.colT = ''; S.colV = false; garderT(); } if (S.modal?.k === 'colr') oublierB(S.modal.cle); open('reua', { ...avecDuree({ ...base, ...v }), avis: av.length ? av : ['Tout a été trouvé.'], non: x.non }, 1);
   },
   phlire() { if (!PH.run && PH.imgs.length) lirePhotos(); },
   phvide() { PH.seq++; PH.imgs.forEach(x => URL.revokeObjectURL(x.url)); Object.assign(PH, { imgs: [], docs: null, run: false, err: '' }); render(true); },
@@ -1174,13 +1209,13 @@ const bas = appliquer(d.e, S.m, r); toast(bas.length ? `CR rempli. ${bas.length}
   phcop(d) { const l = d.i === 'cr' ? PH.docs.filter(x => x.type === 'cr') : [PH.docs[+d.i]]; copier(l.map(textePh).join('\n\n'), 'Texte copié. Dans l’application : « Coller le texte copié ».'); },
   async colpp() { try { const t = await navigator.clipboard.readText(); if (!t.trim()) throw 0; S.colT = t; A.collire(); } catch { toast('Touchez longuement la case, puis choisissez « Coller ».'); $('col-t').focus(); } },
   collire() {
-    if (!lireColle(S.colT).length && /\bado(?:s|lescent)/i.test(S.colT || '')) return A.lirer(); S.colV = true; const l = lireColle(S.colT).filter(x => !x.err), an = [...new Set(l.map(x => annee(x.m)))]; if (an.length > 1) { S.colV = false; toast('Ces CR sont de deux années scolaires : collez-les en deux fois.'); return render(true); }
+    if (!lireColle(S.colT).length && /\bado(?:s|lescent)/i.test(S.colT || '')) return A.lirer(); S.colV = true; garderT(); const l = lireColle(S.colT).filter(x => !x.err), an = [...new Set(l.map(x => annee(x.m)))]; if (an.length > 1) { S.colV = false; toast('Ces CR sont de deux années scolaires : collez-les en deux fois.'); return render(true); }
     if (l.length && an[0] !== annee(S.m)) { S.m = l[0].m; subscribe(); } render(true); if (l.length) document.querySelector('#app .sec')?.scrollIntoView({ block: 'start' });
   },
-  colvide() { S.colT = ''; S.colV = false; render(true); $('col-t').focus(); },
+  colvide() { S.colT = ''; S.colV = false; garderT(); render(true); $('col-t').focus(); },
   colok() {
     if (!isReady()) return toast('Données non chargées : rien n’a été enregistré. Réessayez dans un instant.');
-    const l = lireColle(S.colT).filter(x => !x.err), bas = l.flatMap(x => appliquer(x.e, x.m, x.r).map(k => `${ecole(x.e).nom} : ${LONG[k] || k}`)); S.colT = ''; S.colV = false; S.m = l[0].m;
+    const l = lireColle(S.colT).filter(x => !x.err), bas = l.flatMap(x => appliquer(x.e, x.m, x.r).map(k => `${ecole(x.e).nom} : ${LONG[k] || k}`)); S.colT = ''; S.colV = false; garderT(); S.m = l[0].m;
     toast(bas.length ? `Enregistré, sauf ces totaux, inférieurs aux actions déjà notées : ${bas.join(', ')}.` : l.length > 1 ? `${l.length} CR enregistrés.` : 'CR enregistré. Vérifiez, puis terminez.'); if (l.length === 1) { S.v = 'fiche'; S.e = l[0].e; S.et = 6; location.hash = 'cr-' + l[0].e; } else render(true);
   },
   wabilan() { const b = bilan(); envoyer(`Bilan ${b.per}`, `*Bilan : ${b.per}*\n${S.ec ? ecole(S.ec).nom : S.dep ? DEP[S.dep][0] : 'Lycées, collèges et centres professionnels'}\n\n` + (b.texte ? b.rows.map(r => r.filter(Boolean).join(' : ')).join('\n') : b.cols.filter(([k]) => b.tot[k] != null).map(([k, l]) => `${l} : ${k === 'vari' ? sg(b.tot[k]) : aff(b.tot[k])}`).join('\n'))); },
@@ -1199,10 +1234,12 @@ const bas = appliquer(d.e, S.m, r); toast(bas.length ? `CR rempli. ${bas.length}
     document.querySelectorAll('.fmt button').forEach(b => b.disabled = false);
   }
 };
-document.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (b) A[b.dataset.a]?.(b.dataset, b); else if (ev.target.id === 'sheet') close(); if (ev.target.closest('.nav a')) document.body.classList.remove('open'); });
-document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && S.modal) close(); if (ev.key === 'Enter' && ev.target.matches('[data-g]')) { const td = ev.target.closest('td'); td.parentNode.nextElementSibling?.cells[td.cellIndex]?.querySelector('input')?.focus(); }
+document.addEventListener('click', ev => { const avM = S.modal, b = ev.target.closest('[data-a]'); if (b) A[b.dataset.a]?.(b.dataset, b); else if (ev.target.id === 'sheet') fermer(); if (b && S.modal && S.modal === avM && !S.modal.lu && /^(autq|autplus|autmoins|autmis|quand|plus|moins|choix)/.test(b.dataset.a)) garderB(); if (ev.target.closest('.nav a')) document.body.classList.remove('open'); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && S.modal) fermer(); if (ev.key === 'Enter' && ev.target.matches('[data-g]')) { const td = ev.target.closest('td'); td.parentNode.nextElementSibling?.cells[td.cellIndex]?.querySelector('input')?.focus(); }
   if (ev.key === 'Enter' && ev.target.matches('[data-p]')) { const a = [...document.querySelectorAll('[data-p]')]; a[a.indexOf(ev.target) + 1]?.focus(); }
   if (ev.key === 'Tab' && S.modal) { const a = [...$('pn').querySelectorAll('button,input,select,textarea')].filter(x => !x.disabled), f = ev.shiftKey ? a[0] : a.at(-1); if (document.activeElement === f) { ev.preventDefault(); (ev.shiftKey ? a.at(-1) : a[0]).focus(); } } });
+document.addEventListener('input', ev => { if (ev.target.dataset?.m && S.modal) setTimeout(() => S.modal && ev.target.dataset.m && garderB(), 0); if (ev.target.id === 'col-t') garderT(); });
+addEventListener('storage', ev => { if (/^cr-brouillons/.test(ev.key || '') && S.v === 'accueil' && !S.modal) render(); });
 document.addEventListener('input', ev => {
   const t = ev.target, d = t.dataset;
   if (d.m) { const ks = d.m.split('.'), l = ks.pop(); let o = S.modal.d; for (const k of ks) o = o[k] ||= {}; o[l] = t.value; if (d.m === 'type' || (S.modal.k === 'action' && quandA(S.modal.d) && ['ecole', 'mois'].includes(d.m))) { showModal(true); $('m-' + d.m)?.focus(); } if (S.modal.k === 'envoi') $('liens').innerHTML = liens(); if (S.modal.k === 'aut') auCalc(d.m); if (S.modal.k === 'reua') { const q = S.modal.d; if (d.m === 'adultes') q.autoA = false; if (d.m === 'presents' && (q.autoA || String(q.adultes ?? '').trim() === '')) { q.autoA = true; q.adultes = nomsA(q.presents).length || ''; $('m-adultes').value = q.adultes; } $('ad-t').textContent = aff(totA(q)); $('ad-n').textContent = infoA(q); } if (S.modal.k === 'colf') $('apf').innerHTML = apercu(S.modal.d);
@@ -1252,6 +1289,7 @@ function render(force) {
   $('mlab2').textContent = S.v === 'accueil' ? '' : lm(S.m); sync();
   const cur = S.v === 'fiche' ? ecole(S.e).dep : S.v, l = (h, t, c, n) => `<a href="#${h}" ${cur === h ? 'aria-current="page"' : ''}><i ${c ? `style="background:${{ lycee: '#4c6fe0', college: '#1a9e7c', centre: '#b77bf5', primaire: '#c9c7c1', ados: '#ea8a4c', autres: '#e0679a' }[h]}"` : ''}></i>${t}${n || ''}</a>`;
   $('nav').innerHTML = l('accueil', 'Accueil') + '<p>Départements</p>' + Object.keys(DEP).map(k => { return l(k, DEP[k][0], 1); }).join('') + l('ados', ADO[0], 1) + l('autres', AUT, 1) + l('global', 'CR global') + '<p>Outils</p>' + l('rapport', 'Rapport trimestriel') + (window.CR_EXT ? CR_EXT.navPhotos?.(l) || '' : l('photo', 'Photo d’un CR')) + l('coller', 'Coller un CR') + l('presences', 'Présences') + l('freres', 'Listes des frères') + l('nouveaux', 'Nouveaux frères') + l('series', 'Mois passés') + l('stats', 'Graphiques') + l('bilans', 'Trier les bilans') + l('ecoles', 'Base des écoles') + (window.CR_EXT ? CR_EXT.nav(l) : '');
+  rejouer();
   if (!isReady()) { $('app').innerHTML = `<h1>CR Lycée-Collège</h1><p class="note" style="margin-top:16px">${msg}</p>`; return; }
   /* un volet ouvert reste ouvert quand la même page se met à jour */
   const ici = location.hash, cleV = x => x.textContent.replace(/\s*\(\d+\)$/, ''), ouv = render.ou === ici ? [...document.querySelectorAll('#app details[open]>summary')].map(cleV) : []; render.ou = ici;
@@ -1286,7 +1324,7 @@ async function start(st) {
   if (!db) { clearTimeout(t); msg = 'Connectez-vous à Claude pour ouvrir les comptes rendus.'; return render(true); }
   subscribe();
 }
-if (window.CR_EXT) { V.utilisateurs = () => CR_EXT.page(); V.photos = () => CR_EXT.photos(); Object.assign(A, CR_EXT.actions); Object.assign(M, CR_EXT.fenetres); window.CR = { E, head, btn, fld, open, close, showModal, toast, render, put, envoyer, isReady, reduire, optEcoles, optMois, lm, nomE: e => ecole(e).nom || e, ecoleOk: e => !!D.ecoles[e], aller: (e, m) => A.fiche({ e, m }), moisCourant: () => S.m, ARTEFACT, modal: () => S.modal?.d, sync,
+if (window.CR_EXT) { V.utilisateurs = () => CR_EXT.page(); V.photos = () => CR_EXT.photos(); Object.assign(A, CR_EXT.actions); Object.assign(M, CR_EXT.fenetres); window.CR = { vider: flushAll, oublier: () => S.modal && oublierB(S.modal.cle), E, head, btn, fld, open, close, showModal, toast, render, put, envoyer, isReady, reduire, optEcoles, optMois, lm, nomE: e => ecole(e).nom || e, ecoleOk: e => !!D.ecoles[e], aller: (e, m) => A.fiche({ e, m }), moisCourant: () => S.m, ARTEFACT, modal: () => S.modal?.d, sync,
   /* rien en cours : ni fenêtre ouverte, ni saisie, ni enregistrement */
   fini: () => !Object.keys(pend).length && !Object.values(busy).some(x => x.run), libre: () => !S.modal && CR.fini() && !($('app').contains(document.activeElement) && document.activeElement.matches('input,textarea,select')), repere: () => ({ m: S.m, pd: S.pd, per: S.per }) }; }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S })); hot?.ready ? hot.ready(start) : start(hot?.data);
