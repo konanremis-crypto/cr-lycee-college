@@ -210,6 +210,16 @@
     else if (!etl.querySelector('button')) { etl.innerHTML = '<span>Une nouvelle version de l’application est prête.</span><button type="button">Mettre à jour</button>'; etl.querySelector('button').onclick = async ev => { const b = ev.target; b.disabled = true; for (let i = 0; i < 100 && (!CR.fini() || (attente() && i < 50)); i++) await new Promise(r => setTimeout(r, 100)); if (!CR.fini() || (attente() && !persiste)) { b.disabled = false; return toast('Vos saisies ne sont pas encore toutes envoyées. Réessayez dans un instant.'); } recharger(); }; }
   }
   for (const x of ['online', 'offline']) addEventListener(x, bandeau);
+  /* Internet marche, mais Firebase espace ses essais après une coupure : on relance la liaison nous-mêmes. Les délais s'allongent pour ne pas gêner un réseau lent. */
+  const PAS = window.__essaiRel || 60000; let depuis = 0, relance = 0, pas = PAS;
+  async function renouer(vite) {
+    const t = Date.now(); if (!me || !horsLigne()) { depuis = 0; pas = PAS; return; }
+    if (navigator.onLine === false || !fs.disableNetwork) { depuis = 0; return; }
+    if (!depuis) depuis = t; if (vite ? t - Math.max(depuis, relance) < PAS / 2 : t - Math.max(depuis, relance) < pas) return;
+    relance = t; pas = Math.min(pas * 2, PAS * 5);
+    try { await fs.disableNetwork(); } catch { /* on rétablit quand même */ } try { await fs.enableNetwork(); } catch { /* prochain essai */ }
+  }
+  setInterval(renouer, PAS / 6); document.addEventListener('visibilitychange', () => { if (!document.hidden) renouer(true); }); addEventListener('online', () => renouer(true));
   const vides = () => { try { return JSON.parse(localStorage.getItem('cr-vides:' + me?.uid) || '{}'); } catch { return {}; } };
   const noteVide = (n, v) => { const o = vides(); if (!!o[n] === v) return; if (v) o[n] = 1; else delete o[n]; try { localStorage.setItem('cr-vides:' + me?.uid, JSON.stringify(o)); } catch { /* stockage fermé */ } };
   const lire = (q, n = '') => ({
