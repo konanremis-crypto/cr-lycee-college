@@ -120,7 +120,8 @@
   /* ---------- Firebase ---------- */
   firebase.initializeApp(CFG);
   const auth = firebase.auth(), fs = firebase.firestore();
-  try { fs.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch { /* navigation privée */ }
+  let persiste = true; /* faux : rien n'est gardé par Firebase à la fermeture, on attend donc la confirmation du serveur */
+  try { fs.enablePersistence({ synchronizeTabs: true }).catch(() => { persiste = false; }); } catch { persiste = false; /* navigation privée */ }
   auth.languageCode = 'fr';
   let quitte = false;
   /* avant de partir : tout ce qui est saisi est remis à la base ; ce qui n'a pas pu l'être reste gardé sur l'appareil */
@@ -198,7 +199,7 @@
 
   /* ---------- Données : même interface que la version Claude ---------- */
   /* écriture : on fusionne toujours, pour ne jamais effacer ce qu'un autre appareil a saisi ; hors ligne, Firebase garde et enverra plus tard */
-  const ecrire = (path, d) => { const p = fs.doc(path).set(d, { merge: true }).catch(e => { if (fini) { toast('Une saisie a été refusée par le serveur. Rechargez la page.'); return; } throw e?.code === 'permission-denied' ? { code: 'invalid_argument' } : e; }); let fini = false; return Promise.race([p, new Promise(r => setTimeout(() => { fini = true; r(); }, 2500))]); };
+  const ecrire = (path, d) => { const p = fs.doc(path).set(d, { merge: true }).catch(e => { if (fini) { window.CR?.refus(path, d); toast('Une saisie a été refusée par le serveur. Elle est gardée dans la corbeille.'); return; } throw e?.code === 'permission-denied' ? { code: 'invalid_argument' } : e; }); let fini = false; return !persiste ? p : Promise.race([p, new Promise(r => setTimeout(() => { fini = true; r(); }, 2500))]); };
   /* état réel de la synchronisation : ce qui n'est pas encore arrivé au serveur est signalé */
   const suivis = new Set(), etl = document.createElement('div'); etl.className = 'etl'; etl.hidden = true; etl.setAttribute('role', 'status'); $('app').before(etl);
   const horsLigne = () => navigator.onLine === false || [...suivis].some(x => x.loin), attente = () => [...suivis].some(x => x.att);
@@ -206,16 +207,19 @@
   function bandeau() {
     const h = !!me && horsLigne(), k = h ? 'h' : nouvelle ? 'n' : ''; window.CR?.sync(); etl.hidden = !k; if (!k) return;
     if (k === 'h') etl.textContent = attente() ? 'Pas de connexion. Vos saisies sont gardées sur cet appareil et partiront seules au retour du réseau.' : 'Pas de connexion. Vous voyez les dernières données reçues ; vous pouvez continuer à saisir.';
-    else if (!etl.querySelector('button')) { etl.innerHTML = '<span>Une nouvelle version de l’application est prête.</span><button type="button">Mettre à jour</button>'; etl.querySelector('button').onclick = async ev => { ev.target.disabled = true; for (let i = 0; i < 30 && !CR.fini(); i++) await new Promise(r => setTimeout(r, 100)); recharger(); }; }
+    else if (!etl.querySelector('button')) { etl.innerHTML = '<span>Une nouvelle version de l’application est prête.</span><button type="button">Mettre à jour</button>'; etl.querySelector('button').onclick = async ev => { const b = ev.target; b.disabled = true; for (let i = 0; i < 100 && (!CR.fini() || (attente() && i < 50)); i++) await new Promise(r => setTimeout(r, 100)); if (!CR.fini() || (attente() && !persiste)) { b.disabled = false; return toast('Vos saisies ne sont pas encore toutes envoyées. Réessayez dans un instant.'); } recharger(); }; }
   }
   for (const x of ['online', 'offline']) addEventListener(x, bandeau);
   const vides = () => { try { return JSON.parse(localStorage.getItem('cr-vides:' + me?.uid) || '{}'); } catch { return {}; } };
   const noteVide = (n, v) => { const o = vides(); if (!!o[n] === v) return; if (v) o[n] = 1; else delete o[n]; try { localStorage.setItem('cr-vides:' + me?.uid, JSON.stringify(o)); } catch { /* stockage fermé */ } };
   const lire = (q, n = '') => ({
     where: (a, b, c) => lire(q.where(a, b, c), n + ':' + c), limit: k => lire(q.limit(k), n), doc: id => ({ id: id || fs.collection('x').doc().id }),
-    onSnapshot(ok, ko) { let t, der; const suivi = { att: false, loin: false }; suivis.add(suivi); if (n && vides()[n]) setTimeout(() => der || ok({ docs: [], metadata: { fromCache: false } }), 0); const un = q.onSnapshot({ includeMetadataChanges: true }, s => { der = s; clearTimeout(t); suivi.att = !!s.metadata.hasPendingWrites; if (!s.metadata.fromCache) { suivi.loin = false; if (n) noteVide(n, !s.docs.length); } ok(s); bandeau(); if (s.metadata.fromCache) t = setTimeout(() => { suivi.loin = true; bandeau(); ok({ docs: der.docs, metadata: { fromCache: false } }); }, navigator.onLine === false ? 300 : 5000); }, ko); return () => { clearTimeout(t); suivis.delete(suivi); un(); }; }
+    onSnapshot(ok, ko) { let t, der; const suivi = { att: false, loin: false }; suivis.add(suivi); if (n && vides()[n]) setTimeout(() => der || ok({ docs: [], metadata: { fromCache: false, prov: true } }), 0); const un = q.onSnapshot({ includeMetadataChanges: true }, s => { der = s; clearTimeout(t); suivi.att = !!s.metadata.hasPendingWrites; if (!s.metadata.fromCache) { suivi.loin = false; if (n) noteVide(n, !s.docs.length); } ok(s); bandeau(); if (s.metadata.fromCache) t = setTimeout(() => { suivi.loin = true; bandeau(); ok({ docs: der.docs, metadata: { fromCache: false, prov: true } }); }, navigator.onLine === false ? 300 : 5000); }, ko); return () => { clearTimeout(t); suivis.delete(suivi); un(); }; }
   });
-  const db = { collection: c => lire(fs.collection(c), c), doc: p => ({ set: d => ecrire(p, d), update: d => ecrire(p, d), delete: () => Promise.race([fs.doc(p).delete(), new Promise((_, ko) => setTimeout(() => ko(new Error('reseau')), 8000))]) }) };
+  const db = { collection: c => lire(fs.collection(c), c), doc: p => ({ set: d => ecrire(p, d), update: d => ecrire(p, d), 
+    /* listes (témoignages, plans, CR spirituels) : relues sur le serveur au moment d'écrire, pour que deux personnes puissent remplir deux lignes en même temps */
+    accord: async fn => { if (navigator.onLine === false || !fs.runTransaction) return false; try { return await Promise.race([fs.runTransaction(async t => { const r = fs.doc(p), x = await t.get(r); t.set(r, fn(x.exists ? x.data() : undefined), { merge: true }); }).then(() => true), new Promise(r => setTimeout(() => r(false), 5000))]); } catch (e) { if (e?.code === 'permission-denied') throw { code: 'invalid_argument' }; return false; } },
+    delete: () => Promise.race([fs.doc(p).delete(), new Promise((_, ko) => setTimeout(() => ko(new Error('reseau')), 8000))]) }) };
 
   /* ---------- Fichiers : on peut enregistrer ou partager directement ---------- */
   const MIME = { jpg: 'image/jpeg', pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', json: 'application/json' };
@@ -254,6 +258,7 @@
         `<section class="sec" style="margin-top:34px"><h2>Sauvegarde</h2><p class="mut">Gardez une copie de toutes les données, ou reprenez celles d’un fichier.</p><div class="acts" style="margin-top:10px">${btn('xexp', 'Télécharger une copie')}<label class="btn">Reprendre un fichier<input type="file" accept=".json,application/json" id="ximp" style="position:absolute;opacity:0;width:1px;height:1px"></label></div></section>`;
     },
     fenetres: {
+      xdif: d => [`${d.dif.length} ${d.dif.length > 1 ? 'différences' : 'différence'} avec ce qui est déjà saisi`, `<p>Ce qui manque dans l’application sera ajouté. <b>Vos valeurs déjà saisies sont gardées.</b> Cochez seulement celles que le fichier doit remplacer.</p><div style="margin-top:12px">${d.dif.map((x, i) => `<label class="row" style="grid-template-columns:30px minmax(0,1fr);cursor:pointer"><input type="checkbox" data-dif="${i}" ${d.pris[i] ? 'checked' : ''} style="width:22px;height:22px"><span><b>${E(CR.nomDoc(...x.p.split('/')))}</b><small>${E(CR.nomCh(x.ch))} : <b style="font-size:inherit">${E(CR.valT(x.x))}</b> dans l’application, ${x.ch.at(-1) === 'effAvant' && x.v == null ? 'repris seul du mois précédent avec le fichier' : E(CR.valT(x.v)) + ' dans le fichier'}</small></span></label>`).join('')}</div>`, CR.btn('xdifok', 'Continuer', '', 'pri') + (d.dif.length > 3 ? CR.btn('xdift', d.dif.every((_, i) => d.pris[i]) ? 'Tout décocher' : 'Tout cocher') : '') + CR.btn('close', 'Annuler')],
       fichier: d => ['Votre fichier est prêt', `<p style="overflow-wrap:anywhere"><b>${E(d.n)}</b></p><div class="env" style="margin-top:14px">${d.part ? CR.btn('xpart', 'Partager (WhatsApp, e-mail…)', '', 'pri') : ''}${CR.btn('xgard', 'Enregistrer sur cet appareil', '', d.part ? '' : 'pri')}</div><p class="mut" style="margin-top:10px">${choix() ? 'Vous choisirez le dossier où enregistrer le fichier.' : 'Le fichier ira dans « Téléchargements ». Pour choisir un autre endroit, utilisez « Partager » et prenez par exemple « Drive ».'}</p>`, ''],
       xphoto: d => {
         const x = envois.find(v => v.id === d.id); if (!x) return ['Photo', '<p>Cette photo a été supprimée.</p>', '']; const im = VU[x.id], moi = me.mail === ADMIN.mail;
@@ -293,16 +298,25 @@
       },
       async xsave() { const d = CR.modal(); try { await fs.doc('membres/' + d.uid).set({ role: d.role }, { merge: true }); toast('Enregistré.'); CR.close(); } catch { toast('Modification refusée.'); } },
       async xactif() { const d = CR.modal(); try { await fs.doc('membres/' + d.uid).set({ actif: d.actif === false }, { merge: true }); CR.close(); } catch { toast('Modification refusée.'); } },
+      xdift() { const m = CR.modal(), t = !m.dif.every((_, i) => m.pris[i]); m.dif.forEach((_, i) => { m.pris[i] = t; }); CR.showModal(true); },
+      async xdifok(d, b) {
+        const m = CR.modal(), q = { ...m.q }; b.disabled = true; m.dif.forEach((x, i) => { if (m.pris[i]) q[x.p] = CR.merge(q[x.p] || {}, x.ch.reduceRight((a, k) => ({ [k]: a }), x.v)); });
+        try { const n = await ecrireF(q); CR.close(); toast(n ? 'Fichier repris. Vos valeurs déjà saisies sont gardées.' : 'Rien à ajouter. Vos valeurs sont gardées.'); } catch { b.disabled = false; toast('Reprise refusée ou connexion coupée. Réessayez.'); }
+      },
       async xexp() { const o = { format: 'cr-lycee-college-1', date: new Date().toISOString() }; try { for (const c of COLS) o[c] = Object.fromEntries((await fs.collection(c).get()).docs.map(x => [x.id, x.data()])); await downloads.save({ filename: `CR_Lycee-College_sauvegarde_${new Date().toLocaleDateString('fr-CA')}.json`, data: JSON.stringify(o) }); } catch { toast('Copie impossible pour le moment.'); } }
     }
   };
+  async function ecrireF(q) { const l = Object.entries(q), maj = new Date().toISOString(); for (let i = 0; i < l.length; i += 400) { const b = fs.batch(); l.slice(i, i + 400).forEach(([p, v]) => b.set(fs.doc(p), { ...v, maj }, { merge: true })); await b.commit(); } return l.length; }
   document.addEventListener('change', async ev => {
+    if (ev.target.dataset?.dif && CR.modal()?.dif) { CR.modal().pris[ev.target.dataset.dif] = ev.target.checked; return; }
     if (ev.target.id !== 'ximp' || !ev.target.files[0]) return;
     try {
       const o = JSON.parse(await ev.target.files[0].text()); if (o.format !== 'cr-lycee-college-1') throw 0;
       const l = COLS.flatMap(c => Object.entries(o[c] || {}).map(([i, v]) => [c + '/' + i, v])); if (!l.length) throw 0;
-      for (let i = 0; i < l.length; i += 400) { const b = fs.batch(); l.slice(i, i + 400).forEach(([p, v]) => b.set(fs.doc(p), v, { merge: true })); await b.commit(); }
-      toast(`${l.length} éléments repris.`);
+      /* le fichier complète ce qui manque ; il ne remplace jamais une valeur déjà saisie sans votre accord */
+      toast('Comparaison avec ce qui est déjà saisi…'); const la = {}; for (const c of COLS) if (o[c]) for (const x of (await fs.collection(c).get()).docs) la[c + '/' + x.id] = x.data();
+      const dif = [], q = {}; for (const [p, v] of l) { const conf = [], z = la[p] ? CR.accorde(v, null, la[p], conf) : v; if (Object.keys(z).length) q[p] = z; for (const x of conf) dif.push({ p, ...x }); }
+      if (dif.length) CR.open('xdif', { q, dif, pris: {} }); else toast(await ecrireF(q) ? 'Fichier repris.' : 'Tout ce que contient ce fichier est déjà dans l’application.');
     } catch (e) { toast(e?.code === 'permission-denied' ? 'Reprise refusée : il faut être responsable.' : 'Ce fichier n’est pas une sauvegarde de CR Lycée-Collège.'); }
     ev.target.value = '';
   });

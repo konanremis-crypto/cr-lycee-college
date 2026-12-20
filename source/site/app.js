@@ -44,6 +44,34 @@ const r1 = v => v === null || v === undefined ? null : Math.round(v * 10) / 10;
 const aff = v => v === null || v === undefined ? '–' : v.toLocaleString('fr-FR');
 const sg = v => v === null || v === undefined ? '–' : v > 0 ? '+' + aff(v) : aff(v);
 const obj = o => o && typeof o === 'object' && !Array.isArray(o);
+/* ---------- Une valeur plus récente n'est jamais remplacée par une ancienne ----------
+   On compare trois états : ce qu'on a saisi (v), ce qu'on voyait en le saisissant (y), ce qui est dans la base maintenant (x). */
+const sansV = v => v == null || v === '' || (Array.isArray(v) && !v.length), ordreV = v => Array.isArray(v) ? v.map(ordreV) : obj(v) ? Object.fromEntries(Object.keys(v).sort().filter(k => v[k] != null).map(k => [k, ordreV(v[k])])) : v;
+const meme = (a, b) => (sansV(a) && sansV(b)) || JSON.stringify(ordreV(a)) === JSON.stringify(ordreV(b));
+const LST = ['tem', 'plan', 'cr'], MUET = ['maj', 'statut', 'annee', 'mois', 'supLe', 'supPar'];
+/* listes à places fixes : seule la ligne touchée change */
+function liste3(v, y, x) {
+  let c = false; y ||= []; x ||= [];
+  const l = Array.from({ length: Math.max(v.length, x.length) }, (_, i) => meme(v[i], y[i]) ? x[i] ?? v[i] : meme(x[i], y[i]) || meme(x[i], v[i]) ? v[i] : (c = true, obj(v[i]) && obj(x[i]) ? { ...x[i], ...Object.fromEntries(Object.entries(v[i]).filter(([k, z]) => !meme(z, y[i]?.[k]))) } : v[i]));
+  return [l.map(z => z ?? ''), c];
+}
+const recale = (p, y, x) => { const o = { ...p }; for (const k of LST) if (Array.isArray(o[k]) && Array.isArray(x?.[k])) o[k] = liste3(o[k], y?.[k], x[k])[0]; return o; };
+const extrait = (p, s) => Object.fromEntries(Object.keys(p).map(k => [k, obj(p[k]) && obj(s?.[k]) ? extrait(p[k], s[k]) : s?.[k] ?? null]));
+/* ce qui peut être écrit sans rien écraser ; le reste va dans « conf » */
+function accorde(p, y, x, conf, ch = []) {
+  const o = {};
+  for (const k of Object.keys(p)) {
+    const v = p[k], b = y?.[k], z = x?.[k]; if (k === 'maj') continue;
+    if (obj(v) && obj(z)) { const q = accorde(v, obj(b) ? b : null, z, conf, [...ch, k]); if (Object.keys(q).length) o[k] = q; continue; }
+    if (meme(v, z) || (!y && v !== null && sansV(v))) continue;
+    if (meme(z, b) && !(z === null && obj(v) && x && k in x)) { o[k] = v; continue; }
+    if (y && LST.includes(k) && Array.isArray(v) && Array.isArray(z)) { const [l, c] = liste3(v, b, z); if (!c) { o[k] = l; continue; } }
+    if (!MUET.includes(k)) conf.push({ ch: [...ch, k], v, x: z ?? null });
+  }
+  return o;
+}
+/* une fiche modifiée n'envoie que ce qui a changé depuis son ouverture */
+const allege = (p, y) => { const o = {}; for (const k in p) { if (obj(p[k]) && obj(y?.[k])) { const q = allege(p[k], y[k]); if (Object.keys(q).length) o[k] = q; } else if (!meme(p[k], y?.[k])) o[k] = p[k]; } return o; };
 const merge = (a, b) => { const r = { ...(a || {}) }; for (const k in b) r[k] = obj(b[k]) ? merge(obj(r[k]) ? r[k] : {}, b[k]) : b[k]; return r; };
 const nest = (path, v) => path.split('.').reverse().reduce((a, k) => ({ [k]: a }), v);
 const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -64,15 +92,21 @@ const isReady = () => db && !dead && Object.keys(D).every(k => ready[k]);
 const quiG = () => window.CR_EXT?.uid?.() || 'local';
 const lireG = n => { try { return JSON.parse(localStorage.getItem(`cr-${n}:${quiG()}`) || '{}') || {}; } catch { return {}; } };
 const ecrireG = (n, o) => { try { if (Object.keys(o).length) localStorage.setItem(`cr-${n}:${quiG()}`, JSON.stringify(o)); else localStorage.removeItem(`cr-${n}:${quiG()}`); } catch { /* stockage fermé ou plein */ } };
-function noterJ(path, p) { const o = lireG('journal'); if (p) o[path] = { p, an: subY, t: Date.now() }; else if (o[path]) delete o[path]; else return; ecrireG('journal', o); }
+function noterJ(path, p) { const o = lireG('journal'); if (p) o[path] = { p, b: extrait(p, bases[path]), an: subY, t: Date.now() }; else if (o[path]) delete o[path]; else return; ecrireG('journal', o); }
 let rejoue = null;
-function rejouer() { /* à l'ouverture : ce qui n'était pas confirmé repart */
-  if (!isReady() || rejoue === subY) return; rejoue = subY; const o = lireG('journal'); if (Object.values(o).some(x => Date.now() - x.t < 3000)) setTimeout(() => { rejoue = null; rejouer(); }, 3200);
-  for (const [path, x] of Object.entries(o)) { const [c, i] = path.split('/'); if (pend[path] || busy[path] || Date.now() - x.t < 3000 || !D[c] || (!['ecoles', 'mois'].includes(c) && x.an !== subY)) continue; put(c, i, x.p); }
+function rejouer() { /* à l'ouverture : ce qui n'était pas confirmé repart, sans jamais remplacer une valeur plus récente */
+  if (!isReady() || rejoue === subY || !Object.keys(D).every(k => frais[k])) return; rejoue = subY; const o = lireG('journal'); if (Object.values(o).some(x => Date.now() - x.t < 3000)) setTimeout(() => { rejoue = null; rejouer(); }, 3200);
+  for (const [path, x] of Object.entries(o)) {
+    const [c, i] = path.split('/'); if (pend[path] || busy[path] || Date.now() - x.t < 3000 || !D[c] || (!['ecoles', 'mois'].includes(c) && x.an !== subY)) continue;
+    const s = RAW[c][i], conf = [], q = x.b ? accorde(x.p, x.b, s, conf) : s?.maj && Date.parse(s.maj) > x.t + 1000 ? accorde(x.p, null, s, conf) : x.p;
+    noterJ(path, null); if (conf.length) deCote(c, i, conf, x.t); if (Object.keys(q).length) put(c, i, q);
+  }
 }
+/* une valeur qui n'a pas été écrite reste consultable dans la corbeille */
+function deCote(c, i, l, t = Date.now()) { const o = lireG('effaces'); o[cleC()] = { conf: 1, c, i, l, t, supLe: new Date().toISOString() }; ecrireG('effaces', o); toast('Une ancienne saisie de cet appareil n’a pas remplacé la valeur plus récente. Elle est dans la corbeille.'); }
 const BR = { action: 'Action', reua: 'Réunion des ados', aut: 'Autres activités', frere: 'Frère', ecole: 'École', colr: 'Texte de réunion des ados', cold: 'Texte de réunion du dimanche', colf: 'Liste de frères à coller', wa: 'CR à coller', suivre: 'École à suivre', xnew: 'Nouvelle personne' };
 const cleB = (k, d) => [k, d.id || d.i || 'neuf', d.r || d.e || d.dep || d.ecole || ''].join('|');
-function garderB() { const m = S.modal; if (!m || !BR[m.k]) return; const o = lireG('brouillons'); o[m.cle] = { k: m.k, d: m.d, t: Date.now() }; ecrireG('brouillons', o); S.nb = Object.keys(o).length; }
+function garderB() { const m = S.modal; if (!m || !BR[m.k]) return; const o = lireG('brouillons'); o[m.cle] = { k: m.k, d: m.d, b0: m.b0, t: Date.now() }; ecrireG('brouillons', o); S.nb = Object.keys(o).length; }
 function oublierB(cle) { const o = lireG('brouillons'); if (o[cle]) { delete o[cle]; ecrireG('brouillons', o); } S.nb = Object.keys(o).length; }
 function nomB({ k, d }) {
   const q = d.date ? fdate(d.date) : '', e = d.ecole || d.e; let t = BR[k], x = '';
@@ -82,10 +116,11 @@ function nomB({ k, d }) {
 const blocB = () => { const l = Object.entries(lireG('brouillons')).sort((a, b) => b[1].t - a[1].t); return l.length ? `<section class="card brl"><h2>${l.length > 1 ? `${l.length} saisies non enregistrées` : 'Une saisie non enregistrée'}</h2><p class="mut">Gardées sur cet appareil jusqu’à ce que vous les enregistriez ou les mettiez à la corbeille.</p>${l.map(([c, b]) => { const [t, x] = nomB(b); return `<div class="row"><span><b>${E(t)}</b><small>${E(x)}</small></span><span class="acts">${btn('brep', 'Reprendre', `data-c="${E(c)}"`, 'pri')}${btn('beff', S.bsur === c ? 'Confirmer' : 'Corbeille', `data-c="${E(c)}"`, 'dan')}</span></div>`; }).join('')}</section>` : ''; };
 
 /* ---------- Enregistrement : une écriture à la fois par document ---------- */
-const pend = {}, busy = {}; let failed = false;
+const pend = {}, busy = {}, bases = {}, frais = {}, attend = {}; let failed = false;
 function put(col, id, patch, base = {}) {
   if (!isReady()) return toast('Données non chargées : rien n’a été enregistré. Réessayez dans un instant.');
-  const path = col + '/' + id;
+  const path = col + '/' + id, b0 = S.modal?.b0; if (b0?.c === col && b0.i === id && RAW[col][id]) { patch = allege(patch, b0.v); if (!Object.keys(patch).length) return; }
+  if (!pend[path]) bases[path] = busy[path]?.p ? merge(RAW[col][id] || {}, busy[path].p) : RAW[col][id];
   pend[path] = pend[path] ? merge(pend[path], patch) : RAW[col][id] ? patch : merge(base, patch); noterJ(path, pend[path]);
   const avant = D[col][id]; D[col][id] = merge(avant || {}, pend[path]); if (col !== 'rapports') suites(col, avant && { ...avant, id }, patch);
   clearTimeout(busy[path]?.t); if (busy[path]?.run) return sync();
@@ -93,10 +128,12 @@ function put(col, id, patch, base = {}) {
 }
 async function flush(col, id) {
   const path = col + '/' + id, p = pend[path]; if (!p) return;
-  busy[path] = { run: true }; delete pend[path];
-  const full = { ...p, maj: new Date().toISOString() };
+  /* une liste ne part qu'après avoir reçu l'état du serveur, sinon elle pourrait écraser la ligne d'un autre */
+  if (!frais[col] && LST.some(k => p[k]) && Date.now() - (attend[path] ||= Date.now()) < 8000) { if (!document.hidden) busy[path] = { t: setTimeout(() => flush(col, id), 300) }; return sync(); } delete attend[path];
+  busy[path] = { run: true, p }; delete pend[path];
+  const full = { ...p, maj: new Date().toISOString() }, bases0 = bases[path];
   try {
-    if (RAW[col][id]) await db.doc(path).update(full); else await db.doc(path).set(full);
+    const li = LST.some(k => p[k]), ref = db.doc(path); if (li && ref.accord && await ref.accord(x => recale(full, bases0, x))) { /* écrit ligne par ligne */ } else if (RAW[col][id]) await ref.update(full); else await db.doc(path).set(full);
     RAW[col][id] = merge(RAW[col][id] || {}, full); failed = false; delete busy[path]; noterJ(path, pend[path]);
     if (pend[path]) flush(col, id);
   } catch (e) {
@@ -155,7 +192,8 @@ function full(e, m) {
 }
 /* nouveaux frères gagnés dans le mois : même fiche que la liste de l'école, avec le mois ; ils restent ici même s'ils quittent la liste */
 const nouveauxDe = (e, m) => Object.entries(ecole(e).freres || {}).filter(([, f]) => f?.nom && f.nouveau === m).sort((a, b) => a[1].nom.localeCompare(b[1].nom, 'fr'));
-const statut = (e, m) => D.rapports[rid(e, m)]?.statut === 'termine' ? 't' : aData(e, m) ? 'e' : 'n';
+/* un bilan enregistré le reste : ni une modification, ni une rubrique à compléter ne l'annule */
+const statut = (e, m) => ['termine', 'modif'].includes(D.rapports[rid(e, m)]?.statut) ? 't' : aData(e, m) ? 'e' : 'n';
 /* « Disciples fin novembre », « Disciples fin décembre » : les vrais mois des chiffres affichés */
 function libEff(k, l, ids, ms) {
   if (k !== 'effAvant' && k !== 'effFin') return l; if (!ms?.length) return l;
@@ -200,7 +238,7 @@ const limite = m => D.mois[m]?.date || '';
 /* un CR n'est réclamé qu'aux écoles qui ont un missionnaire, ou dont le CR est commencé */
 const attE = (e, m) => miss(ecole(e)).length > 0 || ecole(e).dep === 'primaire' || aData(e, m);
 const retard = (e, m) => attE(e, m) && statut(e, m) !== 't' && limite(m) && NOW > limite(m);
-const chip = (e, m) => { const s = statut(e, m); return s === 't' ? '<span class="chip t">Enregistré</span>' : estMod(e, m) ? '<span class="chip e">Modifié, à enregistrer</span>' : s === 'e' ? `<span class="chip e">En cours${retard(e, m) ? ', en retard' : ''}</span>` : retard(e, m) ? '<span class="chip r">En retard</span>' : '<span class="chip">À faire</span>'; };
+const chip = (e, m) => { const s = statut(e, m); return s === 't' ? `<span class="chip t">Enregistré${estMod(e, m) ? ', modifié depuis' : ''}</span>` : s === 'e' ? `<span class="chip e">En cours${retard(e, m) ? ', en retard' : ''}</span>` : retard(e, m) ? '<span class="chip r">En retard</span>' : '<span class="chip">À faire</span>'; };
 function manque(e, m) {
   const r = D.rapports[rid(e, m)] || {}, f = full(e, m), a = [];
   if (f.effFin == null) a.push(['Effectif de fin de mois', 's-eff']); if (!FLOW.some(k => f[k] != null)) a.push(['Activités', 's-act']);
@@ -235,7 +273,7 @@ function etapes(e, m) {
 }
 const moisNav = () => `<div class="mo mn"><button type="button" data-a="step" data-n="-1" aria-label="Mois précédent">‹</button><span>${lm(S.m)}</span><button type="button" data-a="step" data-n="1" aria-label="Mois suivant">›</button></div>`;
 
-const rowS = (e, m) => { const x = ecole(e), s = statut(e, m), n = etapes(e, m).filter(Boolean).length; return `<a class="row rs" href="#cr-${E(e)}"><span><b>${E(x.nom)}</b><small>${E(mlist(x))}${s === 'e' ? ` · ${n} ${n > 1 ? 'étapes' : 'étape'} sur 5` : ''}</small></span>${chip(e, m)}<span class="go">${s === 't' ? 'Revoir' : estMod(e, m) ? 'Enregistrer' : s === 'e' ? 'Continuer' : 'Remplir'}</span></a>`; };
+const rowS = (e, m) => { const x = ecole(e), s = statut(e, m), n = etapes(e, m).filter(Boolean).length; return `<a class="row rs" href="#cr-${E(e)}"><span><b>${E(x.nom)}</b><small>${E(mlist(x))}${s === 'e' ? ` · ${n} ${n > 1 ? 'étapes' : 'étape'} sur 5` : ''}</small></span>${chip(e, m)}<span class="go">${s === 't' ? 'Revoir' : s === 'e' ? 'Continuer' : 'Remplir'}</span></a>`; };
 
 const V = {
   accueil() {
@@ -268,7 +306,7 @@ const V = {
       () => `<p class="q">Deux témoignages du mois</p><div class="grp deux">${[0, 1].map(i => `<label class="f"><span>Témoignage ${i + 1}</span><textarea class="in" id="i-tem${i}" data-l="tem" data-i="${i}">${E(r.tem?.[i] || '')}</textarea></label>`).join('')}</div><p class="q" style="margin-top:22px">Que prévoyez-vous en ${lm(addM(m, 1))} ?</p>${pv.length ? `<p class="note"><b>Prévu pour ${lm(m)} :</b> ${pv.map(E).join(' ; ')}</p>` : ''}<div style="display:grid;gap:8px">${[0, 1, 2, 3].map(i => `<input class="in" id="i-plan${i}" aria-label="Action prévue ${i + 1}" placeholder="Action prévue ${i + 1}" data-l="plan" data-i="${i}" value="${E(r.plan?.[i] || '')}">`).join('')}</div>`,
       () => `<p class="q">CR spirituel des missionnaires</p>${cr.some(z => z.autoJ) ? '<p class="mut">La case Jeûne est reprise de « Jeûnes des missionnaires ».</p>' : ''}${cr.some(z => z.repris) ? '<p class="mut">Valeurs reprises d’une autre école du même missionnaire.</p>' : ''}${cr.map((z, i) => `<div class="crr"><label class="f"><span>Missionnaire</span><input class="in" id="i-cr${i}n" data-c="n" data-i="${i}" value="${E(z.n || '')}"></label>${CRK.map((k, q) => `<label class="f"><span>${k}</span><input class="in" id="i-cr${i}${q}" data-c="${k}" data-i="${i}" value="${E(z[k] || '')}"></label>`).join('')}<button type="button" class="x" data-a="delcr" data-i="${i}" aria-label="Retirer la ligne">×</button></div>`).join('')}${btn('addcr', 'Ajouter un missionnaire')}
       <p class="q" style="margin-top:26px">CR du dirigeant de l’école</p><p class="dirn">${x.dir?.nom ? `<b>${E(x.dir.nom)}</b>${x.dir.classe ? `<span>${E(x.dir.classe)}</span>` : ''}` : '<span>Son nom n’est pas encore renseigné.</span>'}${btn('ecole', x.dir?.nom ? 'Modifier' : 'Renseigner son nom', `data-e="${E(e)}"`)}</p><div class="grp sept">${CRK.map((k, q) => `<label class="f"><span>${k}</span><input class="in" id="i-crd${q}" data-d="${k}" value="${E(r.crd?.[k] || '')}"></label>`).join('')}</div><label class="f"><span>Remarque du dirigeant (facultatif)</span><textarea class="in" id="i-crdn" data-d="note">${E(r.crd?.note || '')}</textarea></label>`,
-      () => `<p class="q">${r.statut === 'termine' ? 'Ce bilan est enregistré.' : r.statut === 'modif' ? 'Vérifiez vos modifications, puis enregistrez le bilan.' : 'Vérifiez, puis enregistrez le bilan.'}</p>${r.statut === 'termine' ? '<p class="mut" style="margin-bottom:10px">Vous pouvez l’envoyer. Vous pouvez aussi le modifier : touchez une rubrique ci-dessous, corrigez, puis touchez de nouveau « Enregistrer le bilan ».</p>' : ''}<div class="chk">${ETAPES.slice(0, 5).map((t, i) => `<button type="button" data-a="et" data-n="${i + 1}" class="${ok[i] ? 'ok' : ''}"><i>${ok[i] ? '✓' : i + 1}</i><span>${t[1]}</span><em>${ok[i] ? 'Rempli' : i === 1 || i === 2 ? 'Rien de saisi' : 'À compléter'}</em></button>`).join('')}</div><h3 style="margin-top:22px">Le message à envoyer</h3><pre class="msg">${E(waCR(e, m)).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/_([^_\n]+)_/g, '<i>$1</i>')}</pre><div class="acts">${btn('export', 'Télécharger en Word, PDF ou Excel', `data-k="fiche" data-e="${E(e)}"`)}${nx ? `<a class="btn" href="#cr-${E(nx)}">École suivante : ${E(ecole(nx).nom)}</a>` : ''}</div>`
+      () => `<p class="q">${r.statut === 'termine' ? 'Ce bilan est enregistré.' : r.statut === 'modif' ? 'Ce bilan est enregistré. Vos modifications faites depuis sont gardées aussi.' : 'Vérifiez, puis enregistrez le bilan.'}</p>${r.statut === 'termine' ? '<p class="mut" style="margin-bottom:10px">Vous pouvez l’envoyer. Vous pouvez aussi le modifier : touchez une rubrique ci-dessous, corrigez, puis touchez de nouveau « Enregistrer le bilan ».</p>' : ''}<div class="chk">${ETAPES.slice(0, 5).map((t, i) => `<button type="button" data-a="et" data-n="${i + 1}" class="${ok[i] ? 'ok' : ''}"><i>${ok[i] ? '✓' : i + 1}</i><span>${t[1]}</span><em>${ok[i] ? 'Rempli' : i === 1 || i === 2 ? 'Rien de saisi' : 'À compléter'}</em></button>`).join('')}</div><h3 style="margin-top:22px">Le message à envoyer</h3><pre class="msg">${E(waCR(e, m)).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/_([^_\n]+)_/g, '<i>$1</i>')}</pre><div class="acts">${btn('export', 'Télécharger en Word, PDF ou Excel', `data-k="fiche" data-e="${E(e)}"`)}${nx ? `<a class="btn" href="#cr-${E(nx)}">École suivante : ${E(ecole(nx).nom)}</a>` : ''}</div>`
     ][n - 1]();
     return `<p class="fil"><a href="#${x.dep}-saisies">‹ ${DEP[x.dep][0]}</a></p><div class="vh"><div><h1>${E(x.nom)}</h1><p class="mut">${E(mlist(x))} ${chip(e, m)}</p></div><div class="acts"><a class="btn" href="#freres-${E(e)}">Liste des frères${freres(e).length ? ` (${freres(e).length})` : ''}</a>${moisNav()}</div></div>
     <div class="note rep" id="modn" role="status" ${estMod(e, m) ? '' : 'hidden'}>${bandeMod(e, m)}</div>
@@ -352,7 +390,7 @@ function perdusM(av = [], ap, otes = []) {
 }
 /* lignes retirées d'une marche, d'un jeûne ou d'une réunion du dimanche déjà enregistrés */
 function perdusL(d, k, ap) {
-  const av = (d.id && D.actions[d.id]?.[k]) || [], id = x => cleN(x.n) + (k === 'lg' ? x.j : k === 'parts' ? norm(x.l || '') : ''), reste = ap.map(id);
+  const av = (d.id && (S.modal?.b0?.v || D.actions[d.id])?.[k]) || [], id = x => cleN(x.n) + (k === 'lg' ? x.j : k === 'parts' ? norm(x.l || '') : ''), reste = ap.map(id);
   const l = av.filter(x => { const i = reste.indexOf(id(x)); if (i >= 0) { reste.splice(i, 1); return false; } return (d.otes || []).includes(cleN(x.n)) || ap.length < av.length; });
   return l.length ? { ex: Object.fromEntries(l.map(x => [cleC(), { k, l: x, auto: !!d.auto, supLe: new Date().toISOString(), supPar: moi() }])) } : {};
 }
@@ -376,11 +414,17 @@ function corbeille() {
     for (const [i, z] of Object.entries(x.exMiss || {})) if (z?.n) add(`m|${e}|${i}`, 'Missionnaire', z.n, x.nom, z, () => { const l = ecole(e).missionnaires || []; put('ecoles', e, { exMiss: { [i]: null }, ...(l.some(y => cleN(y.n) === cleN(z.n)) ? {} : { missionnaires: [...l.filter(y => y.n), { n: z.n, t: z.t || '' }] }) }); }, () => put('ecoles', e, { exMiss: { [i]: null } }));
   }
   for (const [i, x] of Object.entries(D.mois)) if (i.startsWith('rt_')) for (const [k, z] of Object.entries(x.cr || {})) if (z?.retire && !z.fin) add(`r|${i}|${k}`, 'Ligne du rapport trimestriel', z.n || z.supN || k, rtNom(...i.split('_').slice(1)), z, () => put('mois', i, { cr: { [k]: { retire: false, supLe: null, supPar: null } } }), () => put('mois', i, { cr: { [k]: { fin: true, n: '', supN: '', livres: '', mo: null } } }));
-  for (const [c, b] of Object.entries(lireG('effaces'))) { const [t, x] = nomB(b); add('b|' + c, 'Saisie non enregistrée, sur cet appareil', x || t, x ? t : '', b, () => {
-    const o = lireG('brouillons'), v = lireG('effaces'); let k = b.c; if (o[k]) k = `${b.k}|lu${c}|`; o[k] = { k: b.k, d: b.d, t: Date.now() }; ecrireG('brouillons', o); delete v[c]; ecrireG('effaces', v); S.nb = Object.keys(o).length; }, () => { const v = lireG('effaces'); delete v[c]; ecrireG('effaces', v); }); }
+  for (const [c, b] of Object.entries(lireG('effaces'))) { const ote = () => { const v = lireG('effaces'); delete v[c]; ecrireG('effaces', v); };
+    if (b.conf) { if (!D[b.c]) continue; add('b|' + c, 'Saisie de cet appareil, non appliquée car une valeur plus récente existe', nomDoc(b.c, b.i), b.l.map(z => `${nomCh(z.ch)} : ${valT(z.v)} (gardé : ${valT(z.x)})`).join(' ; '), b, () => { if (!['ecoles', 'mois'].includes(b.c) && !RAW[b.c][b.i]) return 'Affichez d’abord l’année scolaire de cette saisie.'; let q = {}; for (const z of b.l) q = merge(q, z.ch.reduceRight((a, k) => ({ [k]: a }), z.v)); put(b.c, b.i, q); ote(); }, ote); continue; }
+    const [t, x] = nomB(b); add('b|' + c, 'Saisie non enregistrée, sur cet appareil', x || t, x ? t : '', b, () => {
+    const o = lireG('brouillons'), v = lireG('effaces'); let k = b.c; if (o[k]) k = `${b.k}|lu${c}|`; o[k] = { k: b.k, d: b.d, b0: b.b0, t: Date.now() }; ecrireG('brouillons', o); delete v[c]; ecrireG('effaces', v); S.nb = Object.keys(o).length; }, () => { const v = lireG('effaces'); delete v[c]; ecrireG('effaces', v); }); }
   for (const z of window.CR_EXT?.jetes?.() || []) add('p|' + z.id, 'Photo de CR', z.t, z.x, z, z.rest, z.fin);
   return L.sort((a, b) => a.le < b.le ? 1 : a.le > b.le ? -1 : a.t.localeCompare(b.t, 'fr'));
 }
+/* noms lisibles d'une fiche et d'un champ */
+const nomDoc = (c, i) => c === 'ecoles' ? ecole(i).nom : c === 'rapports' ? `${ecole(i.slice(8)).nom}, ${lm(i.slice(0, 7))}` : c === 'presences' ? `Présences du ${dcourte(i)}` : c === 'mois' ? i.startsWith('rt_') ? `Rapport, ${rtNom(...i.split('_').slice(1))}` : `Mois de ${lm(i)}` : (a => !a ? 'Action' : a.type === 'ados' ? `Réunion des ados N° ${a.num}` : `${auK(a) ? AU[auK(a)].t : TYPES[a.type]?.[0] || 'Action'}, ${auQ(a)}`)(D.actions[i]);
+const nomCh = ch => { const k = ch.at(-1), f = ch[0] === 'freres' ? FR.find(x => x[0] === k)?.[1] : ''; return f || { effAvant: 'Disciples au début du mois', effFin: 'Disciples à la fin du mois', tem: 'Témoignages', plan: 'Plan de conquête', cr: 'CR spirituel', crd: 'CR du dirigeant', date: 'Date', missionnaires: 'Missionnaires', nom: 'Nom', officiel: 'Nom complet', quartier: 'Quartier', eleves: 'Nombre d’élèves', dep: 'Département', ens: 'Moyenne du mercredi', veil: 'Moyenne du vendredi', freres: 'Frère' }[k] || LONG[k] || RUB.fruit[1][k] || RUB.jeune[1][k] || (ch[0] === 'n' ? ecole(k).nom : ch[0] === 'freres' && ch.length === 2 ? 'Frère' : k); };
+const valT = v => sansV(v) ? 'vide' : Array.isArray(v) ? v.map(x => obj(x) ? Object.values(x).filter(Boolean).join(' ') : x).filter(Boolean).join(' / ').slice(0, 160) || 'vide' : obj(v) ? v.nom || 'fiche' : String(v).slice(0, 160);
 /* une école qui a déjà des CR, quelle que soit l'année, ne s'efface pas */
 const existe = (c, e) => window.CR_EXT ? CR_EXT.existe(c, e) : c === 'presences' ? Object.values(D.presences).some(p => p.n?.[e] != null) : new Promise((ok, ko) => { let un, fini = false; const fin = (f, v) => { if (fini) return; fini = true; f(v); setTimeout(() => un?.(), 0); }; un = db.collection(c).where('ecole', '==', e).limit(1).onSnapshot(s => { if (s.docs.length) fin(ok, true); else if (!s.metadata.fromCache) fin(ok, false); }, () => fin(ko, new Error('lecture'))); setTimeout(() => fin(ko, new Error('reseau')), 8000); });
 V.corbeille = () => {
@@ -1239,8 +1283,14 @@ function showModal(keep) {
   p.innerHTML = `<div class="ch"><h2 id="mt">${t}</h2><button type="button" class="x" data-a="close" aria-label="Fermer">×</button></div>${S.modal.repris ? `<div class="note rep"><span><b>Saisie reprise.</b> Elle n’était pas encore enregistrée.</span>${btn('bneuf', 'Effacer et recommencer')}</div>` : ''}${b}${f ? `<div class="acts" style="margin-top:16px">${f}</div>` : ''}`; p.setAttribute('aria-labelledby', 'mt'); s.hidden = false; if (keep) p.scrollTop = y; else p.focus();
 }
 /* ouvrir : une saisie laissée en plan est reprise ; « neuf » = contenu lu dans un texte, gardé tout de suite */
+const baseM = (k, d) => {
+  if (['action', 'aut', 'reua'].includes(k) && d.id && RAW.actions[d.id]) return { c: 'actions', i: d.id, v: structuredClone(RAW.actions[d.id]) };
+  if (k === 'ecole' && d.id && RAW.ecoles[d.id]) { const { freres, exMiss, ...v } = RAW.ecoles[d.id]; return { c: 'ecoles', i: d.id, v: structuredClone(v) }; }
+  if (k === 'frere' && d.i && RAW.ecoles[d.e0]?.freres?.[d.i]) return { c: 'ecoles', i: d.e0, v: { freres: { [d.i]: structuredClone(RAW.ecoles[d.e0].freres[d.i]) } } };
+  return null;
+};
 const open = (k, d, neuf) => {
-  const cle = neuf ? `${k}|lu${Date.now()}|` : cleB(k, d), b = !neuf && BR[k] && lireG('brouillons')[cle]; S.modal = { k, d: b ? { ...b.d, err: d.err } : d, cle, repris: !!b && !d.err, d0: b ? structuredClone(d) : null };
+  const cle = neuf ? `${k}|lu${Date.now()}|` : cleB(k, d), b = !neuf && BR[k] && lireG('brouillons')[cle]; S.modal = { k, d: b ? { ...b.d, err: d.err } : d, cle, repris: !!b && !d.err, d0: b ? structuredClone(d) : null, b0: b?.b0 || baseM(k, d) };
   if (neuf) garderB(); showModal();
 };
 /* fermer() : la personne quitte la fenêtre, la saisie reste en brouillon ; close() : enregistré ou supprimé, le brouillon s'efface */
@@ -1259,7 +1309,7 @@ function suites(col, av, patch) {
   if (col === 'presences') for (const e in patch.n || {}) toucher(e, patch.mois || av?.mois || S.pd.slice(0, 7));
   if (col === 'ecoles') for (const [i, f] of Object.entries(patch.freres || {})) for (const m of new Set([av?.freres?.[i]?.nouveau, f?.nouveau])) toucher(av?.id, m);
 }
-const bandeMod = (e, m) => estMod(e, m) ? `<span><b>Bilan modifié depuis le dernier enregistrement.</b> Touchez « Enregistrer le bilan » pour valider vos modifications.</span>${btn('statut', 'Enregistrer le bilan', 'data-s="termine"', 'pri')}` : '';
+const bandeMod = (e, m) => estMod(e, m) ? `<span><b>Bilan enregistré, puis modifié.</b> Rien n’est annulé : vos modifications sont gardées. Touchez « Enregistrer le bilan » quand vous avez fini de corriger.</span>${btn('statut', 'Enregistrer le bilan', 'data-s="termine"', 'pri')}` : '';
 /* pendant la frappe, la page n'est pas redessinée : on met à jour le bandeau et l'état seulement */
 function majMod() { const z = $('modn'); if (!z || S.v !== 'fiche') return; const h = bandeMod(S.e, S.m); if (!!h === !z.hidden) return; z.innerHTML = h; z.hidden = !h; const c = document.querySelector('#app .chip'); if (c) c.outerHTML = chip(S.e, S.m); }
 const A = {
@@ -1274,8 +1324,8 @@ const A = {
   goto(d) { $(d.i)?.scrollIntoView({ block: 'center' }); $(d.i)?.querySelector('input,textarea')?.focus({ preventScroll: true }); },
   meet(d) { const x = day(S.pd); do x.setDate(x.getDate() + +d.n); while (![3, 5].includes(x.getDay())); S.pd = iso(x); S.m = S.pd.slice(0, 7); subscribe(); render(true); },
   close: () => fermer(),
-  bneuf() { const m = S.modal; jeterB(m.cle); m.d = m.d0 || {}; m.repris = false; showModal(); },
-  brep(b) { const x = lireG('brouillons')[b.c]; if (!x) return render(true); if (x.k === 'aut' || x.k === 'reua') { const y = (x.d.date || x.d.mois || '').slice(0, 7); if (y && annee(y) !== annee(S.m)) { S.m = y; subscribe(); } } S.modal = { k: x.k, d: x.d, cle: b.c }; showModal(); },
+  bneuf() { const m = S.modal; jeterB(m.cle); m.d = m.d0 || {}; m.b0 = baseM(m.k, m.d); m.repris = false; showModal(); },
+  brep(b) { const x = lireG('brouillons')[b.c]; if (!x) return render(true); if (x.k === 'aut' || x.k === 'reua') { const y = (x.d.date || x.d.mois || '').slice(0, 7); if (y && annee(y) !== annee(S.m)) { S.m = y; subscribe(); } } S.modal = { k: x.k, d: x.d, cle: b.c, b0: x.b0 }; showModal(); },
   beff(b) { if (S.bsur !== b.c) { S.bsur = b.c; return render(true); } S.bsur = ''; jeterB(b.c); render(true); toast('Saisie mise à la corbeille.'); },
   mdate() { open('mdate', { date: limite(S.m) }); }, savedate() { put('mois', S.m, { date: S.modal.d.date || '' }); close(); },
   action(d) { if (d.id) { const a = D.actions[d.id]; return open('action', { ...structuredClone(a), id: d.id, v: { ...a.v } }); } const m = S.m === NOW.slice(0, 7) ? NOW : iso(new Date(+S.m.slice(0, 4), +S.m.slice(5), 0, 12)); open('action', { dep: d.d, ecole: d.e || '', date: S.m > NOW.slice(0, 7) ? NOW : m, mois: S.m, type: 'salle', v: {} }); },
@@ -1309,7 +1359,7 @@ const A = {
     if (d.eleves !== undefined && d.eleves !== '' && d.eleves !== null && num(d.eleves) === null) return toast('Le nombre d’élèves doit être un nombre entier.');
     let id = d.id, k = 2; if (!id) { id = slug(nom); while (D.ecoles[id]) id = slug(nom) + '-' + k++; }
     const ms = d.missionnaires.map(x => ({ n: (x.n || '').trim(), t: (x.t || '').trim() })).filter(x => x.n);
-    const per = d.id ? perdusM(ecole(d.id).missionnaires, ms, d.otes) : {};
+    const per = d.id ? perdusM((S.modal.b0?.v || ecole(d.id)).missionnaires, ms, d.otes) : {};
     put('ecoles', id, { ...per, nom, officiel: (d.officiel || '').trim(), dep: d.dep, quartier: (d.quartier || '').trim(), eleves: num(d.eleves), missionnaires: ms, suivi: !!d.suivi || ms.length > 0, ...(d.suivi || ms.length ? { arrete: false } : {}), dir: { nom: d.dir.nom || '', classe: d.dir.classe || '', contact: d.dir.contact || '' } }); toast('École enregistrée.'); close();
   },
   delecole() { const d = S.modal.d; if (!d.sure) { d.sure = true; return showModal(true); } put('ecoles', d.id, jeter()); toast('École mise à la corbeille.'); S.modal = null; showModal(); if (S.v === 'fiche') location.hash = 'ecoles'; else render(true); },
@@ -1536,16 +1586,17 @@ function render(force) {
   const y = scrollY; $('app').innerHTML = S.v === 'fiche' ? D.ecoles[S.e] ? V.fiche(S.e) : '<p class="empty">École introuvable.</p>' : DEP[S.v] ? V.dep(S.v) : V[S.v](); if (ouv.length) document.querySelectorAll('#app details>summary').forEach(x => { if (ouv.includes(cleV(x))) x.parentNode.open = true; }); scrollTo(0, y); sync(); if (S.v === 'stats') drawPres();
 }
 let msg = 'Chargement des comptes rendus…';
-function route() { let h = location.hash.slice(1); if (h === 'presences') h = 'autres-presences-saisies'; if (h === 'autres-presences-saisies' && annee(S.pd.slice(0, 7)) !== annee(S.m)) { const x = day(S.m === NOWM ? NOW : finMois(S.m)); while (![3, 5].includes(x.getDay())) x.setDate(x.getDate() - 1); S.pd = iso(x); } S.qf = ''; if (h === 'freres' || h.startsWith('freres-')) { S.v = 'freres'; S.fe = h.slice(7); } else if (h.startsWith('cr-')) { const e = h.slice(3); if (S.v !== 'fiche' || S.e !== e) S.et = statut(e, S.m) === 't' || estMod(e, S.m) ? 6 : S.et && S.e === e ? S.et : 1; S.v = 'fiche'; S.e = e; } else if (h === 'autres' || h.startsWith('autres-')) { const [, k, w] = h.split('-'); S.v = 'autres'; S.au = AU[k] ? k : ''; S.sub = S.au && ['saisies', 'bilans'].includes(w) ? w : ''; } else { const [d, u] = h.split('-'); S.sub = (DEP[d] || d === 'ados') && ['saisies', 'bilans'].includes(u) ? u : ''; S.v = DEP[d] || d === 'ados' ? d : [...(window.CR_EXT ? [] : ['photo']), 'rapport', 'nouveaux', 'corbeille', 'coller', 'presences', 'bilans', 'ecoles', 'global', 'stats', 'series', ...(window.CR_EXT ? ['utilisateurs', 'photos'] : [])].includes(h) ? h : 'accueil'; } render(true); scrollTo(0, 0); }
+function route() { let h = location.hash.slice(1); if (h === 'presences') h = 'autres-presences-saisies'; if (h === 'autres-presences-saisies' && annee(S.pd.slice(0, 7)) !== annee(S.m)) { const x = day(S.m === NOWM ? NOW : finMois(S.m)); while (![3, 5].includes(x.getDay())) x.setDate(x.getDate() - 1); S.pd = iso(x); } S.qf = ''; if (h === 'freres' || h.startsWith('freres-')) { S.v = 'freres'; S.fe = h.slice(7); } else if (h.startsWith('cr-')) { const e = h.slice(3); if (S.v !== 'fiche' || S.e !== e) S.et = statut(e, S.m) === 't' ? 6 : S.et && S.e === e ? S.et : 1; S.v = 'fiche'; S.e = e; } else if (h === 'autres' || h.startsWith('autres-')) { const [, k, w] = h.split('-'); S.v = 'autres'; S.au = AU[k] ? k : ''; S.sub = S.au && ['saisies', 'bilans'].includes(w) ? w : ''; } else { const [d, u] = h.split('-'); S.sub = (DEP[d] || d === 'ados') && ['saisies', 'bilans'].includes(u) ? u : ''; S.v = DEP[d] || d === 'ados' ? d : [...(window.CR_EXT ? [] : ['photo']), 'rapport', 'nouveaux', 'corbeille', 'coller', 'presences', 'bilans', 'ecoles', 'global', 'stats', 'series', ...(window.CR_EXT ? ['utilisateurs', 'photos'] : [])].includes(h) ? h : 'accueil'; } render(true); scrollTo(0, 0); }
 
 /* ---------- Connexion aux données ---------- */
 function listen(col, q) {
-  ready[col] = false;
+  ready[col] = false; frais[col] = false;
   return q.onSnapshot(s => {
     RAW[col] = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); D[col] = { ...RAW[col] };
     /* tous les lycées, collèges et centres de la base sont dans les listes, sauf ceux qu'on a retirés */
     if (col === 'ecoles') for (const i in D.ecoles) { const x = D.ecoles[i]; if (!x.suivi && !x.arrete && !x.supprime && x.dep && x.dep !== 'primaire') D.ecoles[i] = { ...x, suivi: true }; }
-    for (const p in pend) { const [c, i] = p.split('/'); if (c === col) D[col][i] = merge(D[col][i] || {}, pend[p]); }
+    if (!s.metadata.fromCache && !s.metadata.prov) frais[col] = true;
+    for (const p in pend) { const [c, i] = p.split('/'); if (c === col) { pend[p] = recale(pend[p], bases[p], RAW[col][i]); bases[p] = RAW[col][i]; D[col][i] = merge(D[col][i] || {}, pend[p]); } }
     /* les données déjà sur l'appareil s'affichent tout de suite ; celles du serveur les complètent dès qu'elles arrivent */
     if (!s.metadata.fromCache || s.docs.length) ready[col] = true; if (S.modal) stale = true; else render();
   }, () => { dead = true; msg = 'La connexion aux données est perdue. Rechargez la page.'; toast(msg); sync(); });
@@ -1567,7 +1618,7 @@ async function start(st) {
   if (!db) { clearTimeout(t); msg = 'Connectez-vous à Claude pour ouvrir les comptes rendus.'; return render(true); }
   subscribe();
 }
-if (window.CR_EXT) { V.utilisateurs = () => CR_EXT.page(); V.photos = () => CR_EXT.photos(); Object.assign(A, CR_EXT.actions); Object.assign(M, CR_EXT.fenetres); window.CR = { vider: flushAll, oublier: () => S.modal && oublierB(S.modal.cle), E, head, btn, fld, open, close, showModal, toast, render, put, envoyer, isReady, reduire, optEcoles, optMois, lm, nomE: e => ecole(e).nom || e, ecoleOk: e => !!D.ecoles[e], aller: (e, m) => A.fiche({ e, m }), moisCourant: () => S.m, ARTEFACT, modal: () => S.modal?.d, sync,
+if (window.CR_EXT) { V.utilisateurs = () => CR_EXT.page(); V.photos = () => CR_EXT.photos(); Object.assign(A, CR_EXT.actions); Object.assign(M, CR_EXT.fenetres); window.CR = { accorde, nomDoc, nomCh, valT, merge, refus: (path, d) => { const [c, i] = path.split('/'), { maj, ...x } = d; deCote(c, i, Object.entries(x).filter(([k]) => !MUET.includes(k)).map(([k, v]) => ({ ch: [k], v, x: null }))); }, vider: flushAll, oublier: () => S.modal && oublierB(S.modal.cle), E, head, btn, fld, open, close, showModal, toast, render, put, envoyer, isReady, reduire, optEcoles, optMois, lm, nomE: e => ecole(e).nom || e, ecoleOk: e => !!D.ecoles[e], aller: (e, m) => A.fiche({ e, m }), moisCourant: () => S.m, ARTEFACT, modal: () => S.modal?.d, sync,
   /* rien en cours : ni fenêtre ouverte, ni saisie, ni enregistrement */
   fini: () => !Object.keys(pend).length && !Object.values(busy).some(x => x.run), libre: () => !S.modal && CR.fini() && !($('app').contains(document.activeElement) && document.activeElement.matches('input,textarea,select')), repere: () => ({ m: S.m, pd: S.pd, per: S.per, mc: S.mc }) }; }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S })); hot?.ready ? hot.ready(start) : start(hot?.data);
