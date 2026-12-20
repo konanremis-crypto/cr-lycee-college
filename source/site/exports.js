@@ -28,7 +28,7 @@ const Exports = (() => {
       if (b.t === 'p') return txt(b.x).split('\n').map(l => new X.Paragraph({ spacing: { after: 70 }, children: [new X.TextRun(l)] }));
       if (b.t === 'liste') return b.x.map(l => new X.Paragraph({ bullet: { level: 0 }, spacing: { after: 50 }, children: [new X.TextRun(txt(l))] }));
       const n = b.tete.length, first = n > 4 ? Math.round(W * .2) : Math.floor(W / n), w = n > 1 ? Math.floor((W - first) / (n - 1)) : W;
-      const ws = b.tete.map((_, i) => i ? w : first), ts = n > 8 ? 16 : 20;
+      const ws = b.larg ? b.larg.map(x => Math.round(W * x / 100)) : b.tete.map((_, i) => i ? w : first), ts = n > 8 ? 16 : 20;
       return [new X.Table({ width: { size: ws.reduce((a, c) => a + c, 0), type: X.WidthType.DXA }, columnWidths: ws, rows: [
         new X.TableRow({ tableHeader: true, cantSplit: true, children: b.tete.map((h, i) => cell(h, ws[i], { gras: true, fond: 'EFEBDD', centre: i > 0, taille: ts })) }),
         ...b.lignes.map((r, k) => new X.TableRow({ cantSplit: true, children: r.map((v, i) => cell(v, ws[i], { centre: i > 0 && !b.gauche, taille: ts, gras: b.total && k === b.lignes.length - 1 })) }))
@@ -67,7 +67,7 @@ const Exports = (() => {
           doc.autoTable({
             startY: y, margin: { left: M, right: M, top: M, bottom: 14 }, head: [b.tete.map(txt)], body: b.lignes.map(r => r.map(txt)), theme: 'grid', rowPageBreak: 'avoid',
             styles: { font: 'helvetica', fontSize: n > 10 ? 7 : n > 7 ? 8 : 10, cellPadding: 1.5, halign: b.gauche ? 'left' : 'center', textColor: 20, lineColor: 150, lineWidth: .15, overflow: 'linebreak' },
-            headStyles: { fillColor: [239, 235, 221], textColor: 20, fontStyle: 'bold' }, columnStyles: { 0: { halign: 'left', cellWidth: n > 7 ? 32 : 'auto' } },
+            headStyles: { fillColor: [239, 235, 221], textColor: 20, fontStyle: 'bold' }, columnStyles: b.larg ? Object.fromEntries(b.larg.map((x, i) => [i, { cellWidth: (W - 2 * M) * x / 100 }])) : { 0: { halign: 'left', cellWidth: n > 7 ? 32 : 'auto' } },
             didParseCell: c => { if (b.total && c.section === 'body' && c.row.index === b.lignes.length - 1) c.cell.styles.fontStyle = 'bold'; }
           });
           y = doc.lastAutoTable.finalY + 4;
@@ -88,7 +88,7 @@ const Exports = (() => {
       used.add(nom.toLowerCase());
       const ws = wb.addWorksheet(nom, { pageSetup: { paperSize: 9, orientation: d.paysage || p.paysage ? 'landscape' : 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
       const cols = Math.max(4, ...p.blocs.filter(b => b.t === 'table').map(b => b.tete.length));
-      for (let i = 1; i <= cols; i++) ws.getColumn(i).width = i === 1 ? 30 : 14;
+      const larg = p.blocs.find(b => b.larg)?.larg; for (let i = 1; i <= cols; i++) ws.getColumn(i).width = larg ? Math.max(8, larg[i - 1] * 1.25) : i === 1 ? 30 : 14;
       const ligne = (v, font) => { const r = ws.addRow([txt(v)]); ws.mergeCells(r.number, 1, r.number, cols); r.getCell(1).font = font; r.getCell(1).alignment = { wrapText: true, vertical: 'top' }; const w = 30 + 14 * (cols - 1); r.height = 17 * txt(v).split('\n').reduce((a, l) => a + Math.max(1, Math.ceil(l.length / w)), 0); return r; };
       for (const b of p.blocs) {
         if (b.t === 'titre') ligne(b.x, { bold: true, size: 14 }).height = 24;
