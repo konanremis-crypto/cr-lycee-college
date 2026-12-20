@@ -145,7 +145,7 @@ body{background:radial-gradient(1000px 460px at 85% -120px,light-dark(#f3c34e1c,
 (function () {
   'use strict';
   const CFG = {"apiKey":"AIzaSyC0NTss7cao94U43W2-ubrXf9LUv0Ez64w","authDomain":"cr-lycee-college.firebaseapp.com","projectId":"cr-lycee-college","storageBucket":"cr-lycee-college.firebasestorage.app","messagingSenderId":"131940412155","appId":"1:131940412155:web:bde334ecf12817be2fde5e"};
-  const VERSION = 'ecd54b39a0a6';
+  const VERSION = '50c57751aef7';
   const ADMIN = { mail: 'gbangbo.konan@hydragecinternational.com', nom: 'KONAN Gbangbo Rémis' };
   const ROLES = { lecteur: 'Lecteur : consulte seulement', missionnaire: 'Missionnaire : remplit les CR', responsable: 'Responsable : tout, y compris les utilisateurs' };
   const RC = { lecteur: 'Lecteur', missionnaire: 'Missionnaire', responsable: 'Responsable' };
@@ -440,8 +440,13 @@ body{background:radial-gradient(1000px 460px at 85% -120px,light-dark(#f3c34e1c,
     if (ev.target.id !== 'en-f') return; EN.err = ''; const l = [...ev.target.files].slice(0, 6 - EN.imgs.length); if (!l.length) EN.err = 'Six photos au plus.';
     for (const f of l) try { EN.imgs.push(await enTexte(f)); } catch { EN.err = 'Cette image ne peut pas être lue. Choisissez une photo JPEG ou PNG.'; } CR.render(true);
   });
+  /* plein écran sur ordinateur : cache la barre de Chrome (désinstaller, extensions, menu) ; le choix est gardé */
+  const PLEIN = !IOS && !AND && document.fullscreenEnabled, veutPlein = () => { try { return localStorage.getItem('cr-plein') === '1'; } catch { return false; } };
+  const entrerPlein = () => { if (PLEIN && veutPlein() && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); };
+  function basculerPlein() { const oui = !document.fullscreenElement; try { localStorage.setItem('cr-plein', oui ? '1' : ''); } catch { /* stockage fermé */ } if (oui) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => toast('Plein écran impossible ici. Essayez la touche F11.')); else document.exitFullscreen().catch(() => {}); }
+  document.addEventListener('fullscreenchange', () => pied()); go.addEventListener('click', entrerPlein); box.addEventListener('click', ev => { if (ev.target.closest('[type=submit]')) entrerPlein(); });
   /* compte de la personne, en bas du menu ; installation sur le téléphone */
-  function pied() { const s = document.querySelector('.side'); let d = $('moi'); if (!me || !s) return; if (!d) { d = document.createElement('div'); d.id = 'moi'; d.className = 'moi'; s.append(d); } d.innerHTML = `<span><b>${E(me.nom)}</b>${RC[me.role]}</span>${installee() ? '' : '<button type="button" id="inst">Installer l’application</button>'}<button type="button" data-a="xout">Se déconnecter</button>`; const i = $('inst'); if (i) i.onclick = installer; }
+  function pied() { const s = document.querySelector('.side'); let d = $('moi'); if (!me || !s) return; if (!d) { d = document.createElement('div'); d.id = 'moi'; d.className = 'moi'; s.append(d); } d.innerHTML = `<span><b>${E(me.nom)}</b>${RC[me.role]}</span>${installee() ? '' : '<button type="button" id="inst">Installer l’application</button>'}${PLEIN ? `<button type="button" id="plein">${document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran'}</button>` : ''}<button type="button" data-a="xout">Se déconnecter</button>`; const pl = $('plein'); if (pl) pl.onclick = basculerPlein; const i = $('inst'); if (i) i.onclick = installer; }
   ready.then(pied);
   /* ---------- Mise à jour automatique ----------
      L'application compare sa version à celle en ligne. Elle se recharge seule quand on l'ouvre, quand on y revient ou
