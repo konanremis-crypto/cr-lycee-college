@@ -143,7 +143,7 @@ body{background:radial-gradient(1000px 460px at 85% -120px,light-dark(#f3c34e1c,
 (function () {
   'use strict';
   const CFG = {"apiKey":"AIzaSyC0NTss7cao94U43W2-ubrXf9LUv0Ez64w","authDomain":"cr-lycee-college.firebaseapp.com","projectId":"cr-lycee-college","storageBucket":"cr-lycee-college.firebasestorage.app","messagingSenderId":"131940412155","appId":"1:131940412155:web:bde334ecf12817be2fde5e"};
-  const VERSION = '16b3d4f1e5bd';
+  const VERSION = '812100a57e09';
   const ADMIN = { mail: 'gbangbo.konan@hydragecinternational.com', nom: 'KONAN Gbangbo Rémis' };
   const ROLES = { lecteur: 'Lecteur : consulte seulement', missionnaire: 'Missionnaire : remplit les CR', responsable: 'Responsable : tout, y compris les utilisateurs' };
   const RC = { lecteur: 'Lecteur', missionnaire: 'Missionnaire', responsable: 'Responsable' };
@@ -677,6 +677,8 @@ function jsum(e, m) {
   } return r;
 }
 const effPrev = (e, m) => D.rapports[rid(e, addM(m, -1))]?.effFin ?? null;
+/* l'effectif de fin du mois passé se reporte seul ; on peut le corriger, et le vider pour le reprendre */
+const avantTxt = (e, m) => { const p = effPrev(e, m), v = D.rapports[rid(e, m)]?.effAvant, q = lm(addM(m, -1)), n = (/^[AO]/.test(q) ? 'd’' : 'de ') + q; return p == null ? v != null ? '' : `Le CR ${n} n’a pas d’effectif : écrivez-le ici.` : v == null || v === p ? `Repris du CR ${n}` : `Le CR ${n} indique ${aff(p)}`; };
 const meets = (type, months) => Object.values(D.presences).filter(p => p.type === type && months.includes(p.mois));
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const reunions = (e, type, months) => meets(type, months).map(p => p.n?.[e]).filter(v => v != null);
@@ -774,7 +776,7 @@ const V = {
     const g = (rb, cl = '') => `<h3>${RUB[rb][0]}</h3><div class="grp ${cl}">${Object.entries(RUB[rb][1]).map(([k, l]) => c(k, l)).join('')}</div>`;
     const ids = suivies(x.dep), nx = ids[ids.indexOf(e) + 1], cr = crRows(e, m);
     const corps = [
-      () => `<p class="q">Combien de disciples y a-t-il dans cette école ?</p><div class="grp"><label class="f"><span>Fin ${lm(addM(m, -1))}</span><input class="in num" id="i-av" inputmode="numeric" data-r="effAvant" value="${E(r.effAvant ?? '')}" placeholder="${prev ?? ''}">${prev != null ? '<span class="calc">Repris du CR précédent</span>' : ''}</label><label class="f"><span>Fin ${lm(m)}</span><input class="in num" id="i-fin" inputmode="numeric" data-r="effFin" value="${E(r.effFin ?? '')}"></label><div class="f"><span>Variation</span><b class="num" style="font-size:26px" data-t="vari">${sg(f.vari)}</b></div></div><p class="mut">Présences moyennes du mois : mercredi <b>${aff(r1(moy(e, 'ens', [m])))}</b>, vendredi <b>${aff(r1(moy(e, 'veil', [m])))}</b>. <a href="#presences" style="color:inherit">Saisir les présences</a></p>${blocNouv(e, m)}`,
+      () => `<p class="q">Combien de disciples y a-t-il dans cette école ?</p><div class="grp"><label class="f"><span>Fin ${lm(addM(m, -1))}</span><input class="in num" id="i-av" inputmode="numeric" data-r="effAvant" value="${E(r.effAvant ?? prev ?? '')}"><span class="calc" id="i-avn">${avantTxt(e, m)}</span></label><label class="f"><span>Fin ${lm(m)}</span><input class="in num" id="i-fin" inputmode="numeric" data-r="effFin" value="${E(r.effFin ?? '')}"></label><div class="f"><span>Variation</span><b class="num" style="font-size:26px" data-t="vari">${sg(f.vari)}</b></div></div><p class="mut">Présences moyennes du mois : mercredi <b>${aff(r1(moy(e, 'ens', [m])))}</b>, vendredi <b>${aff(r1(moy(e, 'veil', [m])))}</b>. <a href="#presences" style="color:inherit">Saisir les présences</a></p>${blocNouv(e, m)}`,
       () => `<p class="q">Qu’avez-vous fait en ${lm(m)} ?</p><p class="mut">Écrivez le total du mois. Laissez vide s’il n’y a rien eu.</p>${alertes(f).map(t => `<p class="note"><b>À vérifier.</b> ${t}</p>`).join('')}${g('salle')}${g('act')}${g('fruit')}
       <div class="jour"><div class="ch"><div><h3 style="margin:0">Noter action par action</h3><p class="mut sm">Facultatif, pour un jour ou pour tout le mois : chaque action notée s’ajoute seule aux totaux.</p></div>${btn('action', 'Noter une action', `data-e="${E(e)}"`)}</div>${ac.map(([i, a]) => `<button type="button" class="row" data-a="action" data-id="${E(i)}"><span><b>${E(a.titre || TYPES[a.type]?.[0])}</b><small>${E(a.mensuel ? 'Tout le mois de ' + lm(a.mois) : fdate(a.date) + (a.oubli ? ' (date oubliée)' : ''))}</small></span><span class="sm num">${nbTxt(a) ? E(nbTxt(a)) + (a.v && Object.values(a.v).some(q => q != null) ? ', ' : '') : ''}${(TYPES[a.type]?.[1] || []).filter(k => a.v?.[k] != null).map(k => `${aff(a.v[k])} ${E((LONG[k] || RUB.fruit[1][k] || RUB.jeune[1][k]).replace(/ (en salle|autres)$/, '').toLowerCase().replace('jc', 'JC').replace('jp', 'JP'))}`).join(', ')}</span><span class="sm mut">Modifier</span></button>`).join('')}</div>`,
       () => `<p class="q">Combien de jeûnes complets, selon leur durée ?</p><p class="mut">Laissez vide s’il n’y en a pas eu.</p><div class="grp j" style="margin-top:14px">${Object.entries(RUB.jeune[1]).map(([k, l]) => c(k, l)).join('')}</div>`,
@@ -1481,7 +1483,7 @@ document.addEventListener('input', ev => {
     return; }
   const bad = (d.r || d.p || d.g || d.tot) && t.value.trim() !== '' && num(t.value) === null; t.setAttribute('aria-invalid', bad); if (bad) return toast('Écrivez un nombre entier.');
   if (d.g || d.tot) { const [e, m, pa] = d.tot ? [S.e, S.m, 'x.' + d.tot] : d.g.split('|'), v = num(t.value), j = pa === 'effFin' || /ens|veil/.test(pa) ? 0 : jsum(e, m)[pa.slice(2)] || 0; if (v !== null && v < j) return t.setAttribute('aria-invalid', true); patchR(nest(pa, v === null || (j && v === j) ? null : v - j), e, m); return; }
-  if (d.r) patchR(nest(d.r, num(t.value)));
+  if (d.r) { const v = num(t.value); patchR(nest(d.r, d.r === 'effAvant' && v === effPrev(S.e, S.m) ? null : v)); if (d.r === 'effAvant') $('i-avn').textContent = avantTxt(S.e, S.m); }
   else if (d.l) { const a = Array.from({ length: d.l === 'tem' ? 2 : 4 }, (_, i) => D.rapports[rid(S.e, S.m)]?.[d.l]?.[i] || ''); a[d.i] = t.value; patchR({ [d.l]: a }); }
   else if (d.d) patchR({ crd: { [d.d]: t.value } });
   else if (d.c) { const a = crRows(S.e, S.m).map(({ repris, ...c }) => ({ ...c })); a[d.i][d.c] = t.value; patchR({ cr: a }); }
