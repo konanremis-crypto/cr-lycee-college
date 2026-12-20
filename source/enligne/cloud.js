@@ -52,6 +52,7 @@
   const guide = () => {
     const l = INTEGRE && !bip ? ['Touchez le menu <b>⋮</b> ou <b>…</b> en haut de l’écran.', `Choisissez <b>« Ouvrir dans ${IOS ? 'Safari' : 'Chrome'} »</b>.`, 'Touchez de nouveau <b>« Installer l’application »</b>.']
       : IOS ? ['Ouvrez cette page dans <b>Safari</b>.', 'Touchez <b>Partager</b>, le carré avec une flèche vers le haut.', 'Choisissez <b>« Sur l’écran d’accueil »</b>, puis <b>Ajouter</b>.']
+      : /SamsungBrowser/i.test(ua) ? ['Touchez la petite <b>flèche vers le bas</b>, en haut à droite de l’adresse.', 'Touchez <b>« Ajouter »</b> ou <b>« Installer »</b>.', 'L’application apparaît parmi vos autres applications.']
       : AND ? ['Ouvrez cette page dans <b>Chrome</b>.', 'Touchez le menu <b>⋮</b> en haut à droite.', 'Choisissez <b>« Ajouter à l’écran d’accueil »</b>, puis <b>Installer</b>.']
       : ['Ouvrez cette page dans <b>Chrome</b> ou <b>Edge</b>.', 'Cliquez sur l’icône d’installation, à droite de la barre d’adresse.', 'Confirmez avec <b>Installer</b>.'];
     let d = $('guide'); if (!d) { d = document.createElement('div'); d.id = 'guide'; document.body.append(d); }
