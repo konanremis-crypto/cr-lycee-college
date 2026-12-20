@@ -102,7 +102,7 @@
   for (const x of ['online', 'offline']) addEventListener(x, () => sansReseau());
   function suite() {
     if (!me || !passe || fait) return; if (me.mustChange) { veut = true; return premierMdp(); }
-    fait = true; pret(); entrer(); if (maj) toast('Application mise à jour.'); if (me.role === 'responsable') creerBase();
+    fait = true; pret(); entrer(); setTimeout(froid, 8000); if (maj) toast('Application mise à jour.'); if (me.role === 'responsable') creerBase();
   }
   function premierMdp() {
     form(`Bienvenue ${E(me.nom)}`, '<p>Choisissez votre mot de passe personnel (8 caractères au moins).</p><label>Nouveau mot de passe<input id="lg-a" type="password" autocomplete="new-password"></label><label>Encore une fois<input id="lg-b" type="password" autocomplete="new-password"></label>', 'ENREGISTRER', '<button type="button" class="lk" id="lg-q">Changer de compte</button>', async f => {
@@ -124,19 +124,26 @@
   let quitte = false;
   /* avant de partir : tout ce qui est saisi est remis à la base ; ce qui n'a pas pu l'être reste gardé sur l'appareil */
   async function sortir() { quitte = true; try { window.CR?.vider(); for (let i = 0; i < 40 && window.CR && !CR.fini(); i++) await new Promise(r => setTimeout(r, 100)); } catch { /* le journal garde la saisie */ } try { await auth.signOut(); } catch { /* on recharge quand même */ } location.replace(location.pathname); }
+  /* pendant qu'on tape le mot de passe, les données du compte déjà connu de l'appareil se mettent à jour ; rien n'est affiché avant la connexion */
+  let chaud = []; const froid = () => { chaud.forEach(f => f()); chaud = []; };
+  function prechauffer() {
+    if (chaud.length || fait) return; const d = new Date(), a = d.getMonth() >= 8 ? d.getFullYear() : d.getFullYear() - 1, rien = () => {};
+    chaud = [...['rapports', 'actions', 'presences'].map(c => fs.collection(c).where('annee', '==', a).limit(1000)), ...['ecoles', 'mois'].map(c => fs.collection(c).limit(500))].map(q => q.onSnapshot(rien, rien));
+  }
   let uMoi, uTous, uEnv;
   auth.onAuthStateChanged(async u => {
     if (!u) { if (me && !quitte) return location.replace(location.pathname); connu = true; passe = false; if (veut && !$('lg-i')) connexion(); return; }
     const ref = fs.doc('membres/' + u.uid), mail = String(u.email || '').toLowerCase();
     try {
-      let d = await ref.get(), m = d.exists ? d.data() : null;
+      /* la fiche gardée sur l'appareil suffit pour ouvrir ; celle du serveur est vérifiée juste après (uMoi) */
+      let d = await ref.get({ source: 'cache' }).catch(() => null); if (!d?.exists || d.data().actif === false || d.data().mustChange) d = await ref.get(); let m = d.exists ? d.data() : null;
       if (!m && mail === ADMIN.mail) { m = { mail, nom: ADMIN.nom, role: 'responsable', actif: true, mustChange: false, cree: Date.now() }; await ref.set(m); }
       connu = true;
       if (!m || m.actif === false) { me = null; passe = false; await auth.signOut(); veut = true; return connexion(m ? 'Cet accès est désactivé. Contactez le responsable.' : 'Ce compte n’a pas encore d’accès. Contactez le responsable.'); }
       me = { uid: u.uid, mail, nom: m.nom || mail, role: RC[m.role] ? m.role : 'lecteur', mustChange: !!m.mustChange };
       uMoi?.(); uMoi = ref.onSnapshot(x => { const v = x.data(); if (!x.metadata.fromCache && (!v || v.actif === false)) sortir(); else if (v && v.role !== me.role) recharger(); }, () => {});
       uTous?.(); uTous = null; membres = []; if (me.role === 'responsable') { uTous = fs.collection('membres').onSnapshot(s => { membres = s.docs.map(x => ({ ...x.data(), uid: x.id })); redraw(); }, () => {}); }
-      suivreEnvois(); suite(); sansReseau(); if (!passe && $('lg-i') && !$('lg-i').value && document.activeElement !== $('lg-i')) $('lg-i').value = lisible(mail);
+      suivreEnvois(); if (!passe && !me.mustChange) prechauffer(); suite(); sansReseau(); if (!passe && $('lg-i') && !$('lg-i').value && document.activeElement !== $('lg-i')) $('lg-i').value = lisible(mail);
     } catch (e) { connu = true; veut = true; passe = false; connexion('Connexion impossible pour le moment. Vérifiez le réseau, puis réessayez.'); }
   });
 
@@ -201,11 +208,13 @@
     else if (!etl.querySelector('button')) { etl.innerHTML = '<span>Une nouvelle version de l’application est prête.</span><button type="button">Mettre à jour</button>'; etl.querySelector('button').onclick = async ev => { ev.target.disabled = true; for (let i = 0; i < 30 && !CR.fini(); i++) await new Promise(r => setTimeout(r, 100)); recharger(); }; }
   }
   for (const x of ['online', 'offline']) addEventListener(x, bandeau);
-  const lire = q => ({
-    where: (a, b, c) => lire(q.where(a, b, c)), limit: n => lire(q.limit(n)), doc: id => ({ id: id || fs.collection('x').doc().id }),
-    onSnapshot(ok, ko) { let t, der; const suivi = { att: false, loin: false }; suivis.add(suivi); const un = q.onSnapshot({ includeMetadataChanges: true }, s => { der = s; clearTimeout(t); suivi.att = !!s.metadata.hasPendingWrites; if (!s.metadata.fromCache) suivi.loin = false; ok(s); bandeau(); if (s.metadata.fromCache) t = setTimeout(() => { suivi.loin = true; bandeau(); ok({ docs: der.docs, metadata: { fromCache: false } }); }, navigator.onLine === false ? 300 : 5000); }, ko); return () => { clearTimeout(t); suivis.delete(suivi); un(); }; }
+  const vides = () => { try { return JSON.parse(localStorage.getItem('cr-vides:' + me?.uid) || '{}'); } catch { return {}; } };
+  const noteVide = (n, v) => { const o = vides(); if (!!o[n] === v) return; if (v) o[n] = 1; else delete o[n]; try { localStorage.setItem('cr-vides:' + me?.uid, JSON.stringify(o)); } catch { /* stockage fermé */ } };
+  const lire = (q, n = '') => ({
+    where: (a, b, c) => lire(q.where(a, b, c), n + ':' + c), limit: k => lire(q.limit(k), n), doc: id => ({ id: id || fs.collection('x').doc().id }),
+    onSnapshot(ok, ko) { let t, der; const suivi = { att: false, loin: false }; suivis.add(suivi); if (n && vides()[n]) setTimeout(() => der || ok({ docs: [], metadata: { fromCache: false } }), 0); const un = q.onSnapshot({ includeMetadataChanges: true }, s => { der = s; clearTimeout(t); suivi.att = !!s.metadata.hasPendingWrites; if (!s.metadata.fromCache) { suivi.loin = false; if (n) noteVide(n, !s.docs.length); } ok(s); bandeau(); if (s.metadata.fromCache) t = setTimeout(() => { suivi.loin = true; bandeau(); ok({ docs: der.docs, metadata: { fromCache: false } }); }, navigator.onLine === false ? 300 : 5000); }, ko); return () => { clearTimeout(t); suivis.delete(suivi); un(); }; }
   });
-  const db = { collection: c => lire(fs.collection(c)), doc: p => ({ set: d => ecrire(p, d), update: d => ecrire(p, d) }) };
+  const db = { collection: c => lire(fs.collection(c), c), doc: p => ({ set: d => ecrire(p, d), update: d => ecrire(p, d) }) };
 
   /* ---------- Fichiers : on peut enregistrer ou partager directement ---------- */
   const MIME = { jpg: 'image/jpeg', pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', json: 'application/json' };
@@ -301,7 +310,7 @@
     if (enCours || navigator.onLine === false) return; enCours = true;
     try {
       if (!nouvelle) { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).version; if (v && v !== VERSION && (await (await fetch(location.pathname, { cache: 'reload' })).text()).includes(`VERSION = '${v}'`)) nouvelle = v; }
-      if (nouvelle) { if (calme()) recharger(); else bandeau(); }
+      if (nouvelle) { let deja = ''; try { deja = sessionStorage.getItem('cr-essai'); } catch { /* stockage fermé */ } if (calme() && deja !== nouvelle) { try { sessionStorage.setItem('cr-essai', nouvelle); } catch { /* stockage fermé */ } recharger(); } else bandeau(); }
     } catch { /* réseau absent : on réessaiera */ } enCours = false;
   }
   if (location.protocol === 'https:' || window.__essaiMaj) { setTimeout(verifier, 1500); setInterval(verifier, window.__essaiMaj || 120000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { vu = Date.now(); verifier(); } else if (nouvelle) verifier(); }); addEventListener('online', verifier); }

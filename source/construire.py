@@ -9,12 +9,13 @@ c=open(R+'enligne/cloud.js').read().replace('/*FIREBASE*/null/*FIN*/',cfg).repla
 js=lambda p:open(R+'site/'+p).read().replace('</script','<\\/script')
 import re
 h=re.sub(r'<meta name="claude:search"[^>]*>\n?','',h)
-f('src="accueil.jpg"','src="data:image/jpeg;base64,'+img+'"')
-f('<link rel="preconnect" href="https://fonts.googleapis.com">','<meta name="robots" content="noindex,nofollow"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0a1f4d"><link rel="icon" href="icone-192.png"><link rel="apple-touch-icon" href="icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="preconnect" href="https://fonts.googleapis.com">')
+import hashlib
+IV=hashlib.sha256(img.encode()).hexdigest()[:8];f('src="accueil.jpg"','src="accueil.jpg?v='+IV+'" fetchpriority="low" decoding="async"')
+f('<link rel="preconnect" href="https://fonts.googleapis.com">','<meta name="robots" content="noindex,nofollow"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0a1f4d"><link rel="icon" href="icone-192.png"><link rel="apple-touch-icon" href="icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes">'+''.join(f'<link rel="preconnect" href="https://{x}" crossorigin>' for x in('identitytoolkit.googleapis.com','firestore.googleapis.com','securetoken.googleapis.com'))+'<link rel="preconnect" href="https://fonts.googleapis.com">')
 f('<script src="exports.js"></script>',''.join(f'<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-{x}-compat.js"></script>\n' for x in('app','auth','firestore'))+'<script>'+c+'</script>\n<script>'+js('exports.js')+'</script>')
 f('<script src="app.js"></script>','<script>'+js('app.js')+'</script>')
 P=R+'../';os.makedirs(P,exist_ok=True);import hashlib
 v=hashlib.sha256(h.encode()).hexdigest()[:12];f('/*VERSION*/',v);open(P+'index.html','w').write(h);open(P+'version.json','w').write(json.dumps({'version':v}))
 for x in('ecoles.json','manifest.json','sw.js','README.md','icone-192.png','icone-512.png'):shutil.copy(R+'enligne/'+x,P)
-open(P+'firestore.rules','w').write(open(R+'enligne/firestore.rules').read().replace('ADMIN_MAIL',mail));open(P+'.nojekyll','w').close()
+shutil.copy(R+'site/accueil.jpg',P);open(P+'firestore.rules','w').write(open(R+'enligne/firestore.rules').read().replace('ADMIN_MAIL',mail));open(P+'.nojekyll','w').close()
 print(len(h))

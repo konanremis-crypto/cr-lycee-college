@@ -67,7 +67,7 @@ const ecrireG = (n, o) => { try { if (Object.keys(o).length) localStorage.setIte
 function noterJ(path, p) { const o = lireG('journal'); if (p) o[path] = { p, an: subY, t: Date.now() }; else if (o[path]) delete o[path]; else return; ecrireG('journal', o); }
 let rejoue = null;
 function rejouer() { /* à l'ouverture : ce qui n'était pas confirmé repart */
-  if (!isReady() || rejoue === subY) return; rejoue = subY; const o = lireG('journal');
+  if (!isReady() || rejoue === subY) return; rejoue = subY; const o = lireG('journal'); if (Object.values(o).some(x => Date.now() - x.t < 3000)) setTimeout(() => { rejoue = null; rejouer(); }, 3200);
   for (const [path, x] of Object.entries(o)) { const [c, i] = path.split('/'); if (pend[path] || busy[path] || Date.now() - x.t < 3000 || !D[c] || (!['ecoles', 'mois'].includes(c) && x.an !== subY)) continue; put(c, i, x.p); }
 }
 const BR = { action: 'Action', reua: 'Réunion des ados', aut: 'Autres activités', frere: 'Frère', ecole: 'École', colr: 'Texte de réunion des ados', cold: 'Texte de réunion du dimanche', colf: 'Liste de frères à coller', wa: 'CR à coller', suivre: 'École à suivre', xnew: 'Nouvelle personne' };
@@ -156,6 +156,12 @@ function full(e, m) {
 /* nouveaux frères gagnés dans le mois : même fiche que la liste de l'école, avec le mois ; ils restent ici même s'ils quittent la liste */
 const nouveauxDe = (e, m) => Object.entries(ecole(e).freres || {}).filter(([, f]) => f?.nom && f.nouveau === m).sort((a, b) => a[1].nom.localeCompare(b[1].nom, 'fr'));
 const statut = (e, m) => D.rapports[rid(e, m)]?.statut === 'termine' ? 't' : aData(e, m) ? 'e' : 'n';
+/* « Disciples fin novembre », « Disciples fin décembre » : les vrais mois des chiffres affichés */
+function libEff(k, l, ids, ms) {
+  if (k !== 'effAvant' && k !== 'effFin') return l; if (!ms?.length) return l;
+  const a = addM(ms.find(m => ids.some(e => full(e, m).effAvant != null)) || ms[0], -1), b = [...ms].reverse().find(m => ids.some(e => D.rapports[rid(e, m)]?.effFin != null)) || (ms.length > 1 ? [...ms].reverse().find(m => m <= NOWM) : 0) || ms.at(-1), m = k === 'effAvant' ? a : b;
+  return `Disciples fin ${MOIS[+m.slice(5) - 1].toLowerCase()}${a.slice(0, 4) !== b.slice(0, 4) ? ' ' + m.slice(0, 4) : ''}`;
+}
 function agg(ids, months) {
   const o = {}, per = ids.map(e => {
     const f = months.map(m => full(e, m)), q = {};
@@ -288,16 +294,16 @@ function globalData() { const [months, per] = periode(), deps = GL, col = [...de
 V.global = () => {
   const g = globalData(), n = g.ids.reduce((a, e) => a + g.months.filter(m => statut(e, m) === 't').length, 0);
   return head('CR global', `Somme des lycées, collèges et centres professionnels, sans les écoles primaires. ${g.per} : ${n} CR terminés.`, btn('export', 'Word, PDF, Excel', 'data-k="global"') + btn('waglobal', 'Envoyer le CR global vers…', '', 'pri')) + barre(g.per) + (S.per === 'mois' ? frise(g.ids) : '') + figs(g.ids, g.months) +
-    `<div class="acts" style="margin-bottom:22px"><a class="btn" href="#stats">Voir les graphiques</a>${S.per === 'mois' ? outils('') : ''}</div><h2>Les trois départements</h2><div class="scroll"><table><thead><tr><th>Rubrique</th>${GL.map(k => `<th>${DEP[k][0]}</th>`).join('')}<th style="color:var(--ink)">CR global</th></tr></thead><tbody>${LIG.map(r => `<tr class="cat"><td colspan="5">${RUB[r][0]}</td></tr>` + Object.entries(RUB[r][1]).map(([k, l]) => `<tr><td>${l}</td>${g.col.map((c, i) => `<td${i === 3 ? ' style="font-weight:700"' : ''}>${k === 'vari' ? sg(c[k]) : aff(c[k])}</td>`).join('')}</tr>`).join('')).join('')}</tbody></table></div><p class="mut sm" style="margin-bottom:14px">La variation ne compte que les écoles dont l’effectif de début et de fin est connu.</p>` + parMois(g.ids) + (S.per === 'mois' ? attendus(g.ids) : '');
+    `<div class="acts" style="margin-bottom:22px"><a class="btn" href="#stats">Voir les graphiques</a>${S.per === 'mois' ? outils('') : ''}</div><h2>Les trois départements</h2><div class="scroll"><table><thead><tr><th>Rubrique</th>${GL.map(k => `<th>${DEP[k][0]}</th>`).join('')}<th style="color:var(--ink)">CR global</th></tr></thead><tbody>${LIG.map(r => `<tr class="cat"><td colspan="5">${RUB[r][0]}</td></tr>` + Object.entries(RUB[r][1]).map(([k, l]) => `<tr><td>${libEff(k, l, g.ids, g.months)}</td>${g.col.map((c, i) => `<td${i === 3 ? ' style="font-weight:700"' : ''}>${k === 'vari' ? sg(c[k]) : aff(c[k])}</td>`).join('')}</tr>`).join('')).join('')}</tbody></table></div><p class="mut sm" style="margin-bottom:14px">La variation ne compte que les écoles dont l’effectif de début et de fin est connu.</p>` + parMois(g.ids) + (S.per === 'mois' ? attendus(g.ids) : '');
 };
 const attendus = ids => { const z = ids.filter(e => statut(e, S.m) !== 't'); return `<section class="sec"><div class="ch"><h2>CR attendus en ${lm(S.m)}</h2>${z.length ? btn('relance', 'Envoyer une relance') : ''}</div>${z.map(e => rowE(e, S.m)).join('') || '<p class="empty">Tous les CR du mois sont terminés.</p>'}</section>`; };
 function docGlobal() {
   const g = globalData(), ks = ['effFin', 'vari', 'nouv', 'ens', 'veil', 'salN', 'salI', 'salE', 'actN', 'actC', 'actE', 'rep', 'int', 'bap'], rt = ['Disciples', 'Var.', 'Nouv. frères', 'Mercr. moy.', 'Vendr. moy.', 'Évang. salle', 'Invités', 'Engagés salle', 'Autres actions', 'Contactés', 'Engagés autres', 'Repent.', 'Nouveaux intégrés', 'Baptêmes'], li = (n, a) => [n, ...ks.map(k => vv(k, a[k]))];
-  return { fichier: 'CR_global_' + slug(g.per), parties: [{ nom: 'CR global', blocs: [{ t: 'titre', x: CONQ }, { t: 'titre', x: 'CR GLOBAL : ' + g.per.toUpperCase() }, ...LIG.flatMap(r => [{ t: 'h', x: RUB[r][0] }, tbl(['Rubrique', ...GL.map(k => DEP[k][0]), 'CR global'], Object.entries(RUB[r][1]).map(([k, l]) => [l, ...g.col.map(c => vv(k, c[k]))]))])] }, { nom: 'Par école', paysage: true, blocs: [{ t: 'titre', x: 'DÉTAIL PAR ÉCOLE : ' + g.per.toUpperCase() }, tbl(['École', ...rt], [...g.ids.map(e => li(ecole(e).nom, agg([e], g.months))), li('Total', g.col[3])], { total: true })] }] };
+  return { fichier: 'CR_global_' + slug(g.per), parties: [{ nom: 'CR global', blocs: [{ t: 'titre', x: CONQ }, { t: 'titre', x: 'CR GLOBAL : ' + g.per.toUpperCase() }, ...LIG.flatMap(r => [{ t: 'h', x: RUB[r][0] }, tbl(['Rubrique', ...GL.map(k => DEP[k][0]), 'CR global'], Object.entries(RUB[r][1]).map(([k, l]) => [libEff(k, l, g.ids, g.months), ...g.col.map(c => vv(k, c[k]))]))])] }, { nom: 'Par école', paysage: true, blocs: [{ t: 'titre', x: 'DÉTAIL PAR ÉCOLE : ' + g.per.toUpperCase() }, tbl(['École', ...rt], [...g.ids.map(e => li(ecole(e).nom, agg([e], g.months))), li('Total', g.col[3])], { total: true })] }] };
 }
 
 /* ---------- Mois passés : saisie en tableau ---------- */
-const SER = [['effFin', 'Disciples à la fin'], ['x.ens', 'Moy. mercredi'], ['x.veil', 'Moy. vendredi'], ...['salN', 'salI', 'salE', 'actN', 'actC', 'actE'].map(k => ['x.' + k, LONG[k]]), ['x.rep', 'Repentances'], ['x.int', 'Nouveaux intégrés'], ['x.bap', 'Baptêmes']];
+const SER = [['effFin', 'Disciples fin du mois'], ['x.ens', 'Moy. mercredi'], ['x.veil', 'Moy. vendredi'], ...['salN', 'salI', 'salE', 'actN', 'actC', 'actE'].map(k => ['x.' + k, LONG[k]]), ['x.rep', 'Repentances'], ['x.int', 'Nouveaux intégrés'], ['x.bap', 'Baptêmes']];
 const NOWM = NOW.slice(0, 7);
 function serLignes() {
   const a = annee(S.m), ms = moisAnnee(a).filter(m => m < NOWM); if (!ms.includes(S.sm)) S.sm = ms.at(-1) || '';
@@ -448,6 +454,7 @@ function bilan() {
     return out;
   }
   out.cols = S.rub === 'tout' ? ['eff', 'pres', 'salle', 'act', 'fruit'].flatMap(r => Object.entries(RUB[r][1])).map(([k, l]) => [k, LONG[k] || l]) : Object.entries(RUB[S.rub][1]);
+  const parT = { mois: 'mois', trim: 'trimestre' }[S.grp]; out.cols = out.cols.map(([k, l]) => [k, parT && /^eff/.test(k) ? `Disciples fin du ${parT}${k === 'effAvant' ? ' précédent' : ''}` : libEff(k, l, ids, months)]);
   if (S.grp === 'mois' || S.grp === 'trim') {
     /* une ligne par mois ou trimestre : on montre toute l'année scolaire quand la période est plus courte */
     const base = S.grp === 'trim' ? moisAnnee(annee(S.m)) : months.length === 1 ? moisAnnee(annee(S.m)) : months;
@@ -743,7 +750,7 @@ V.rapport = () => {
   <section class="card"><h2>II. Activités</h2>
     ${bloc('Croisades de prière', c('crN', 'Nombre') + c('crT', 'Temps mis', 't'), 'g3v')}${bloc('Chambres de prière', c('cdN', 'Nombre') + c('cdT', 'Temps mis', 't') + c('cdV', 'Volume des prières investies', 't'), 'g3v')}
     ${bloc('Jeûnes complets', JK.map(k => c(k, RUB.jeune[1][k])).join(''), 'j')}
-    ${bloc('Évangélisation en salle', c('salN', 'Nombre') + c('salI', 'Total invités') + c('salE', 'Total engagés'), 'g3v')}${bloc('Autres actions évangéliques', c('actN', 'Nombre d’actions') + c('actC', 'Total contactés') + c('actE', 'Total engagés'), 'g3v')}${bloc('Fruits', c('rep', 'Repentances détaillées') + c('int', 'Nombre de nouveaux intégrés') + c('bap', 'Baptêmes'), 'g3v')}
+    ${bloc('Évangélisation en salle', c('salN', 'Nombre') + c('salI', 'Total invités') + c('salE', 'Total engagés'), 'g3v')}${bloc('Autres actions évangéliques', c('actN', 'Nombre d’actions') + c('actC', 'Total contactés') + c('actE', 'Total engagés'), 'g3v')}${bloc('Résultats', c('rep', 'Repentances détaillées') + c('int', 'Nombre de nouveaux intégrés') + c('bap', 'Baptêmes'), 'g3v')}
     <h3>Réunions de prière de conquête du dimanche</h3><div class="grp g3v"><label class="f w"><span>Heure et lieu</span><input class="in" id="rt-dimL" data-rx="dimL" value="${E(z.dimL ?? 'de 14h à 16h au CCK')}"></label>${c('dimN', 'Nombre de rencontres') + c('dimP', 'Participants en moyenne') + c('dimE', 'Écoles en moyenne')}</div>
     ${bloc('Réunions des ados', c('adN', 'Nombre de réunions'), 'g3v')}${ms.map(m => `<h4 style="margin:14px 0 6px">${lm(m)}</h4><div class="grp j">${RTA.map(([k, , l, t]) => c(k + m, l, t || 'n')).join('')}</div>`).join('')}
     ${bloc('Veillées de conquête', c('veN', 'Nombre de séances') + c('veT', 'Temps mis', 't') + c('veV', 'Volume', 't'), 'g3v')}${bloc('Jeûnes de 7 jours et marches de prière', c('mpJ', 'Nombre de 7 JC') + c('mpN', 'Nombre de marches') + c('mpP', 'Participants') + c('mpV', 'Volume de prière', 't'), 'j')}</section>
@@ -960,7 +967,7 @@ function waCR(e, m) {
   sec('PRÉSENCES (moyennes)', [li('Enseignement du mercredi', r1(moy(e, 'ens', [m]))), li('Veillée du vendredi', r1(moy(e, 'veil', [m])))]);
   sec('ÉVANGÉLISATION EN SALLE', [li('Nombre', f.salN), li('Invités', f.salI), li('Engagés', f.salE)]);
   sec('AUTRES ACTIONS ÉVANGÉLIQUES', [li('Nombre', f.actN), li('Contactés', f.actC), li('Engagés', f.actE)]);
-  sec('FRUITS', [li('Repentances détaillées', f.rep), li('Nombre de nouveaux intégrés', f.int), li('Baptêmes', f.bap)]);
+  sec('RÉSULTATS', [li('Repentances détaillées', f.rep), li('Nombre de nouveaux intégrés', f.int), li('Baptêmes', f.bap)]);
   sec('JEÛNES COMPLETS', JK.map(k => f[k] ? li(RUB.jeune[1][k], f[k]) : ''));
   sec('TÉMOIGNAGES', (r.tem || []).filter(Boolean).map((t, i) => `${i + 1}. ${t1(t)}`));
   sec(`PLAN DE CONQUÊTE DE ${lm(addM(m, 1)).toUpperCase()}`, (r.plan || []).filter(Boolean).map(t => `• ${t1(t)}`));
@@ -1053,7 +1060,7 @@ const close = () => { if (S.modal) oublierB(S.modal.cle); S.modal = null; showMo
 
 /* ---------- Actions ---------- */
 const idF = () => 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const patchR = (patch, e = S.e, m = S.m) => put('rapports', rid(e, m), patch, { annee: annee(m), mois: m, ecole: e, statut: 'cours' });
+const patchR = (patch, e = S.e, m = S.m) => put('rapports', rid(e, m), patch, { annee: annee(m), mois: m, ecole: e });
 const A = {
   menu() { $('shell').parentNode.classList.toggle('open'); }, retry() { flushAll(); if (!Object.keys(pend).length) toast('Tout est enregistré.'); },
   step(d) { S.m = addM(S.m, +d.n); subscribe(); render(true); }, per(d) { S.m = addM(S.m, +d.n * { mois: 1, trim: 1, an: 12 }[S.per]); if (S.per === 'trim') { const t = tri(addM(S.m, -d.n)); while (tri(S.m) === t) S.m = addM(S.m, +d.n); } subscribe(); render(true); },
@@ -1224,7 +1231,7 @@ const bas = appliquer(d.e, S.m, r); toast(bas.length ? `CR rempli. ${bas.length}
   mois(d) { S.m = d.m; subscribe(); render(true); },
   serann(d) { S.m = addM(S.m, 12 * +d.n); subscribe(); render(true); }, fiche(d) { S.m = d.m; location.hash = 'cr-' + d.e; },
   serfin() { const l = serLignes().rows.filter(([e, m]) => aData(e, m) && statut(e, m) !== 't'); l.forEach(([e, m]) => patchR({ statut: 'termine' }, e, m)); toast(l.length ? `${l.length} CR marqués terminés.` : 'Aucun CR commencé à terminer dans ce tableau.'); render(true); },
-  waglobal() { const g = globalData(), L = ['*CONQUÊTE LYCÉES ET COLLÈGES*', '*CR GLOBAL*', '━━━━━━━━━━━━━━', `*Période :* ${g.per}`]; const t = g.col[3]; for (const r of LIG) { const a = Object.entries(RUB[r][1]).filter(([k]) => t[k] != null); if (a.length) L.push('', `*${RUB[r][0].toUpperCase()}*`, ...a.map(([k, l]) => `• ${l} : *${k === 'vari' ? sg(t[k]) : aff(t[k])}* (${GL.map((q, i) => `${['L', 'C', 'CP'][i]} ${k === 'vari' ? sg(g.col[i][k]) : aff(g.col[i][k])}`).join(', ')})`)); } L.push('', '_L : lycées. C : collèges. CP : centres professionnels._'); envoyer(`CR global ${g.per}`, L.join('\n')); },
+  waglobal() { const g = globalData(), L = ['*CONQUÊTE LYCÉES ET COLLÈGES*', '*CR GLOBAL*', '━━━━━━━━━━━━━━', `*Période :* ${g.per}`]; const t = g.col[3]; for (const r of LIG) { const a = Object.entries(RUB[r][1]).filter(([k]) => t[k] != null); if (a.length) L.push('', `*${RUB[r][0].toUpperCase()}*`, ...a.map(([k, l]) => `• ${libEff(k, l, g.ids, g.months)} : *${k === 'vari' ? sg(t[k]) : aff(t[k])}* (${GL.map((q, i) => `${['L', 'C', 'CP'][i]} ${k === 'vari' ? sg(g.col[i][k]) : aff(g.col[i][k])}`).join(', ')})`)); } L.push('', '_L : lycées. C : collèges. CP : centres professionnels._'); envoyer(`CR global ${g.per}`, L.join('\n')); },
   async doexport(d) {
     const x = S.modal.d, st = t => { if ($('xst')) $('xst').textContent = t; }, doc = x.k === 'mois' ? docMois(x.d) : x.k === 'fiche' ? { fichier: `CR_${slug(ecole(x.e).nom)}_${S.m}`, parties: [{ nom: ecole(x.e).nom, blocs: ficheBlocs(x.e, S.m) }] } : x.k === 'pres' ? docPres() : x.k === 'global' ? docGlobal() : x.k === 'base' ? docBase() : x.k === 'ados' ? docAdos(x.id) : x.k === 'aut' ? docAut(x.id) : x.k === 'rt' ? docRT() : x.k === 'nouveaux' ? docNouveaux() : x.k === 'freres' ? docFreres(x.e) : x.k === 'stats' ? docStats() : docBilan();
     if (!dl) return st('Le téléchargement n’est pas disponible ici. Ouvrez l’application dans claude.ai.');
@@ -1304,7 +1311,8 @@ function listen(col, q) {
   return q.onSnapshot(s => {
     RAW[col] = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); D[col] = { ...RAW[col] };
     for (const p in pend) { const [c, i] = p.split('/'); if (c === col) D[col][i] = merge(D[col][i] || {}, pend[p]); }
-    if (!s.metadata.fromCache) ready[col] = true; if (S.modal) stale = true; else render();
+    /* les données déjà sur l'appareil s'affichent tout de suite ; celles du serveur les complètent dès qu'elles arrivent */
+    if (!s.metadata.fromCache || s.docs.length) ready[col] = true; if (S.modal) stale = true; else render();
   }, () => { dead = true; msg = 'La connexion aux données est perdue. Rechargez la page.'; toast(msg); sync(); });
 }
 let fixes = false;
