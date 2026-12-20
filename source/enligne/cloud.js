@@ -123,7 +123,7 @@
   auth.languageCode = 'fr';
   let quitte = false;
   async function sortir() { quitte = true; try { await auth.signOut(); } catch { /* on recharge quand même */ } location.replace(location.pathname); }
-  let uMoi, uTous;
+  let uMoi, uTous, uEnv;
   auth.onAuthStateChanged(async u => {
     if (!u) { if (me && !quitte) return location.replace(location.pathname); connu = true; passe = false; if (veut && !$('lg-i')) connexion(); return; }
     const ref = fs.doc('membres/' + u.uid), mail = String(u.email || '').toLowerCase();
@@ -135,7 +135,7 @@
       me = { uid: u.uid, mail, nom: m.nom || mail, role: RC[m.role] ? m.role : 'lecteur', mustChange: !!m.mustChange };
       uMoi?.(); uMoi = ref.onSnapshot(x => { const v = x.data(); if (!x.metadata.fromCache && (!v || v.actif === false)) sortir(); else if (v && v.role !== me.role) recharger(); }, () => {});
       uTous?.(); uTous = null; membres = []; if (me.role === 'responsable') { uTous = fs.collection('membres').onSnapshot(s => { membres = s.docs.map(x => ({ ...x.data(), uid: x.id })); redraw(); }, () => {}); }
-      suite(); sansReseau(); if (!passe && $('lg-i') && !$('lg-i').value && document.activeElement !== $('lg-i')) $('lg-i').value = lisible(mail);
+      suivreEnvois(); suite(); sansReseau(); if (!passe && $('lg-i') && !$('lg-i').value && document.activeElement !== $('lg-i')) $('lg-i').value = lisible(mail);
     } catch (e) { connu = true; veut = true; passe = false; connexion('Connexion impossible pour le moment. Vérifiez le réseau, puis réessayez.'); }
   });
 
@@ -147,6 +147,45 @@
       await b.commit(); toast(`Base créée : ${Object.keys(o.ecoles).length} écoles.`);
     } catch { /* hors ligne : on réessaiera à la prochaine ouverture */ }
   }
+
+  /* ---------- Photos de CR envoyées depuis l'application ----------
+     « envois » : qui, quelle école, quel mois ; « images » : les photos elles-mêmes, lues seulement quand on les ouvre.
+     Un missionnaire ne voit que ses envois ; les responsables voient tout (règles de sécurité). */
+  let envois = [], photosOk = false; const EN = { e: '', m: '', note: '', imgs: [], run: false, err: '' }, VU = {};
+  const peutEnvoyer = () => photosOk && ['missionnaire', 'responsable'].includes(me?.role);
+  function suivreEnvois() {
+    uEnv?.(); uEnv = null; envois = []; photosOk = false; if (!['missionnaire', 'responsable'].includes(me?.role)) return;
+    const c = fs.collection('envois'); uEnv = (me.role === 'responsable' ? c : c.where('uid', '==', me.uid)).onSnapshot(s => { photosOk = true; envois = s.docs.map(x => ({ ...x.data(), id: x.id })).sort((a, b) => b.at - a.at); redraw(); }, () => { photosOk = false; redraw(); });
+  }
+  const aSaisir = () => resp() ? envois.filter(x => x.etat !== 's').length : 0;
+  const titreE = x => x.ecole === 'ados' ? 'Réunion des ados' : CR.nomE(x.ecole), quand = t => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  /* une photo tient dans une fiche de la base : moins de 900 000 caractères */
+  async function enTexte(f) {
+    const b = await createImageBitmap(f); let cote = 2000, q = .82, t;
+    do { const k = Math.min(1, cote / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); t = c.toDataURL('image/jpeg', q); cote *= .85; q = Math.max(.6, q - .05); } while (t.length > 880000 && cote > 500);
+    return t;
+  }
+  const rangee = x => `<button type="button" class="row" data-a="xvoir" data-i="${E(x.id)}"><span><b>${E(titreE(x))}${x.mois ? ', ' + CR.lm(x.mois) : ''}</b><small>${resp() ? E(x.nom) + ' · ' : ''}${quand(x.at)}${x.n > 1 ? ` · ${x.n} photos` : ''}</small></span><span class="chip ${x.etat === 's' ? 't' : 'e'}">${x.etat === 's' ? 'Saisi' : resp() ? 'À saisir' : 'Envoyé'}</span></button>`;
+  function pagePhotos() {
+    const { head, btn } = CR; if (!peutEnvoyer()) return head('Photos des CR') + '<p class="empty">L’envoi des photos n’est pas disponible pour le moment.</p>';
+    const a = envois.filter(x => x.etat !== 's'), s = envois.filter(x => x.etat === 's');
+    return head('Photos des CR', resp() ? 'Les photos envoyées par les missionnaires arrivent ici.' : 'Prenez votre CR en photo et envoyez-le au responsable.') +
+      (resp() ? `<section class="sec"><h2>Photos reçues</h2>${a.length ? a.map(rangee).join('') : '<p class="empty">Aucune photo en attente.</p>'}</section>` : '') +
+      `<section class="card"><h2>Envoyer une photo</h2><p class="mut">Posez la feuille bien à plat, en pleine lumière.</p>
+      <div class="flt" style="margin-top:12px"><label class="f"><span>École</span><select class="in" id="en-e" data-en="e"><option value="">Choisir l’école…</option><option value="ados" ${EN.e === 'ados' ? 'selected' : ''}>Réunion des ados avec DT</option>${CR.optEcoles(EN.e)}</select></label><label class="f"><span>Mois du CR</span><select class="in" id="en-m" data-en="m">${CR.optMois(EN.m || CR.moisCourant())}</select></label></div>
+      <label class="f" style="margin-top:12px"><span>Remarque (facultatif)</span><input class="in" id="en-n" data-en="note" maxlength="300" value="${E(EN.note)}"></label>
+      <div class="acts" style="margin:16px 0"><label class="btn ${EN.imgs.length ? '' : 'pri gros'}">${EN.imgs.length ? 'Ajouter une photo' : 'Prendre ou choisir une photo'}<input type="file" id="en-f" accept="image/*" multiple style="position:absolute;opacity:0;width:1px;height:1px"></label></div>
+      ${EN.imgs.length ? `<div class="phs">${EN.imgs.map((x, i) => `<figure><img src="${x}" alt="Photo ${i + 1}"><button type="button" class="x" data-a="xensup" data-i="${i}" aria-label="Retirer la photo ${i + 1}">×</button></figure>`).join('')}</div>${btn('xenv', EN.run ? 'Envoi en cours…' : 'Envoyer au responsable', EN.run ? 'disabled' : '', 'pri gros')}` : ''}
+      <p role="status" class="${EN.err ? 'note neg' : ''}" style="margin-top:12px">${E(EN.err)}</p></section>` +
+      (resp() ? s.length ? `<section class="sec"><h2>Déjà saisies</h2>${s.slice(0, 60).map(rangee).join('')}</section>` : '' : `<section class="sec"><h2>Mes envois</h2>${envois.length ? envois.slice(0, 60).map(rangee).join('') : '<p class="empty">Vous n’avez encore rien envoyé.</p>'}</section>`);
+  }
+  async function voir(id) {
+    const x = envois.find(v => v.id === id); if (!x) return; CR.open('xphoto', { id }); if (VU[id]) return;
+    try { VU[id] = (await Promise.all([...Array(x.n)].map((_, i) => fs.doc(`images/${id}_${i}`).get()))).map(d => d.data().img); } catch { if (CR.modal()?.id === id) { CR.modal().err = 1; CR.showModal(); } return; }
+    if (CR.modal()?.id === id) CR.showModal();
+  }
+  const enBlob = async (t, png) => { const b = await (await fetch(t)).blob(); if (!png) return b; const m = await createImageBitmap(b), c = document.createElement('canvas'); c.width = m.width; c.height = m.height; c.getContext('2d').drawImage(m, 0, 0); return new Promise(r => c.toBlob(r, 'image/png')); };
+  async function retirer(id, n) { const b = fs.batch(); for (let i = 0; i < n; i++) b.delete(fs.doc(`images/${id}_${i}`)); b.delete(fs.doc('envois/' + id)); await Promise.race([b.commit(), new Promise(r => setTimeout(r, 4000))]); delete VU[id]; }
 
   /* ---------- Données : même interface que la version Claude ---------- */
   /* écriture : on fusionne toujours, pour ne jamais effacer ce qu'un autre appareil a saisi ; hors ligne, Firebase garde et enverra plus tard */
@@ -168,7 +207,7 @@
   const db = { collection: c => lire(fs.collection(c)), doc: p => ({ set: d => ecrire(p, d), update: d => ecrire(p, d) }) };
 
   /* ---------- Fichiers : on peut enregistrer ou partager directement ---------- */
-  const MIME = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', json: 'application/json' };
+  const MIME = { jpg: 'image/jpeg', pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', json: 'application/json' };
   let fic = null;
   const garder = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(fic); a.download = fic.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
   const downloads = { async save({ filename, data }) { fic = new File([data], filename, { type: MIME[filename.split('.').pop()] || 'application/octet-stream' }); let part = false; try { part = !!navigator.canShare?.({ files: [fic] }); } catch { /* pas de partage */ } if (part) setTimeout(() => CR.open('fichier', { n: filename }), 60); else garder(); return { status: 'saved' }; } };
@@ -180,6 +219,8 @@
   const COLS = ['ecoles', 'mois', 'rapports', 'actions', 'presences'];
   window.CR_EXT = {
     etat, reprise, photo: () => me?.mail === ADMIN.mail,
+    photos: pagePhotos, accueil: ico => peutEnvoyer() ? `<a class="btn pri gros phb" href="#photos">${ico}${resp() ? aSaisir() ? `Photos de CR à saisir : ${aSaisir()}` : 'Photos des CR' : 'Envoyer la photo d’un CR'}</a>` : '',
+    navPhotos: l => peutEnvoyer() ? l('photos', 'Photos des CR', 0, aSaisir() ? `<span class="nb">${aSaisir()}</span>` : '') : '',
     nav: l => resp() ? l('utilisateurs', 'Utilisateurs') : '',
     page() {
       if (!resp()) return '<p class="empty">Cette page est réservée aux responsables.</p>';
@@ -190,11 +231,29 @@
     },
     fenetres: {
       fichier: d => ['Votre fichier est prêt', `<p style="overflow-wrap:anywhere"><b>${E(d.n)}</b></p><div class="env" style="margin-top:14px">${CR.btn('xpart', 'Partager (WhatsApp, e-mail…)', '', 'pri')}${CR.btn('xgard', 'Enregistrer sur cet appareil')}</div>`, ''],
+      xphoto: d => {
+        const x = envois.find(v => v.id === d.id); if (!x) return ['Photo', '<p>Cette photo a été supprimée.</p>', '']; const im = VU[x.id], moi = me.mail === ADMIN.mail;
+        return [`${E(titreE(x))}${x.mois ? ', ' + CR.lm(x.mois) : ''}`, `<p class="mut">Envoyé par ${E(x.nom)}, le ${quand(x.at)}.</p>${x.note ? `<p class="note">${E(x.note)}</p>` : ''}${im && resp() ? `<div class="acts" style="margin:12px 0">${CR.btn('xphcop', 'Copier la photo', `data-i="${E(x.id)}"`)}${CR.btn('xphg', im.length > 1 ? 'Enregistrer les photos' : 'Enregistrer la photo', `data-i="${E(x.id)}"`)}${moi ? `<a class="btn pri" target="_blank" rel="noopener" href="${CR.ARTEFACT}">Ouvrir la lecture par Claude</a>` : ''}</div>${moi ? '<p class="mut">Copiez ou enregistrez la photo, ouvrez la lecture par Claude, puis « Saisir un CR à partir d’une photo ».</p>' : ''}` : ''}<div class="grd" style="margin-top:12px">${im ? im.map((t, i) => `<img src="${E(t)}" alt="Photo ${i + 1} du CR">`).join('') : `<p class="empty">${d.err ? 'Photo indisponible pour le moment. Vérifiez la connexion.' : 'Chargement de la photo…'}</p>`}</div>`,
+          (resp() && x.ecole !== 'ados' && CR.ecoleOk(x.ecole) ? CR.btn('xphf', 'Ouvrir la fiche', `data-i="${E(x.id)}"`) : '') + (resp() ? CR.btn('xphs', x.etat === 's' ? 'Remettre à saisir' : 'Marquer comme saisi', `data-i="${E(x.id)}"`, 'pri') : '') + (resp() || x.etat !== 's' ? CR.btn('xphd', d.sur ? 'Confirmer la suppression' : 'Supprimer', `data-i="${E(x.id)}"`, d.sur ? 'dan' : '') : '')];
+      },
       xnew: d => ['Ajouter une personne', `<div class="grp">${CR.fld('nom', 'Nom et prénoms', d.nom, 'wide')}${CR.fld('mail', 'Téléphone ou e-mail', d.mail, 'wide')}<label class="f w"><span>Ce que cette personne peut faire</span><select class="in" id="m-role" data-m="role">${Object.entries(ROLES).map(([k, t]) => `<option value="${k}" ${d.role === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>`, CR.btn('xadd', 'Créer l’accès', '', 'pri')],
       xmod: d => [E(d.nom), `<p class="mut">${E(lisible(d.mail))}</p><label class="f" style="margin-top:12px"><span>Ce que cette personne peut faire</span><select class="in" id="m-role" data-m="role" ${d.uid === me.uid ? 'disabled' : ''}>${Object.entries(ROLES).map(([k, t]) => `<option value="${k}" ${d.role === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`, d.uid === me.uid ? '' : CR.btn('xsave', 'Enregistrer', '', 'pri') + CR.btn('xactif', d.actif === false ? 'Réactiver l’accès' : 'Désactiver l’accès', '', 'dan')]
     },
     actions: {
       xout: () => sortir(), xpart: () => navigator.share({ files: [fic], title: fic.name }).catch(() => {}), xgard: () => garder(),
+      xvoir: d => voir(d.i), xensup: d => { EN.imgs.splice(+d.i, 1); CR.render(true); },
+      async xenv() {
+        if (EN.run) return; if (!EN.e) { EN.err = 'Choisissez l’école.'; return CR.render(true); } EN.run = true; EN.err = ''; CR.render(true);
+        const id = fs.collection('envois').doc().id, b = fs.batch(), n = EN.imgs.length; EN.imgs.forEach((img, i) => b.set(fs.doc(`images/${id}_${i}`), { uid: me.uid, img }));
+        b.set(fs.doc('envois/' + id), { uid: me.uid, nom: me.nom, ecole: EN.e, mois: EN.m || CR.moisCourant(), note: EN.note.trim(), n, at: Date.now(), etat: 'a' });
+        try { const r = await Promise.race([b.commit().then(() => 1), new Promise(ok => setTimeout(() => ok(0), navigator.onLine === false ? 600 : 25000))]); Object.assign(EN, { e: '', note: '', imgs: [] }); toast(r ? 'Photo envoyée.' : 'Photo gardée. Elle partira seule au retour du réseau.'); } catch { EN.err = 'L’envoi a échoué. Vérifiez la connexion, puis réessayez.'; }
+        EN.run = false; CR.render(true);
+      },
+      async xphg(d) { const x = envois.find(v => v.id === d.i), nom = `CR_${titreE(x)}_${x.mois}`.normalize('NFD').replace(/[^\w-]+/g, '_'), l = await Promise.all(VU[d.i].map(t => enBlob(t))); if (l.length === 1) return downloads.save({ filename: nom + '.jpg', data: l[0] }); for (const [i, b] of l.entries()) { fic = new File([b], `${nom}_${i + 1}.jpg`, { type: 'image/jpeg' }); garder(); await new Promise(r => setTimeout(r, 400)); } },
+      async xphcop(d) { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': enBlob(VU[d.i][0], 1) })]); toast(VU[d.i].length > 1 ? 'Première photo copiée. Pour les autres, enregistrez-les.' : 'Photo copiée. Collez-la avec Ctrl + V.'); } catch { toast('Copie impossible ici. Enregistrez la photo.'); } },
+      xphf(d) { const x = envois.find(v => v.id === d.i); CR.close(); CR.aller(x.ecole, x.mois); },
+      async xphs(d) { const x = envois.find(v => v.id === d.i); try { await fs.doc('envois/' + x.id).set({ etat: x.etat === 's' ? 'a' : 's' }, { merge: true }); CR.close(); } catch { toast('Modification refusée.'); } },
+      async xphd(d, b) { const m = CR.modal(); if (!m.sur) { m.sur = 1; return CR.showModal(); } b.disabled = true; const x = envois.find(v => v.id === d.i); try { await retirer(x.id, x.n); toast('Photo supprimée.'); } catch { toast('Suppression refusée.'); } CR.close(); },
       xnew: () => CR.open('xnew', { nom: '', mail: '', role: 'missionnaire' }), xmod: d => CR.open('xmod', { ...membres.find(m => m.uid === d.u) }),
       async xadd(_, b) {
         const d = CR.modal(), mail = ident(d.mail), nom = (d.nom || '').trim(); if (!nom) return toast('Écrivez le nom.'); if (!mail) return toast('Écrivez un numéro de téléphone ou un e-mail valable.');
@@ -222,6 +281,11 @@
       toast(`${l.length} éléments repris.`);
     } catch (e) { toast(e?.code === 'permission-denied' ? 'Reprise refusée : il faut être responsable.' : 'Ce fichier n’est pas une sauvegarde de CR Lycée-Collège.'); }
     ev.target.value = '';
+  });
+  document.addEventListener('input', ev => { const k = ev.target.dataset?.en; if (!k) return; EN[k] = ev.target.value; if (EN.err) { EN.err = ''; const p = ev.target.closest('.card').querySelector('[role=status]'); p.textContent = ''; p.className = ''; } });
+  document.addEventListener('change', async ev => {
+    if (ev.target.id !== 'en-f') return; EN.err = ''; const l = [...ev.target.files].slice(0, 6 - EN.imgs.length); if (!l.length) EN.err = 'Six photos au plus.';
+    for (const f of l) try { EN.imgs.push(await enTexte(f)); } catch { EN.err = 'Cette image ne peut pas être lue. Choisissez une photo JPEG ou PNG.'; } CR.render(true);
   });
   /* compte de la personne, en bas du menu ; installation sur le téléphone */
   function pied() { const s = document.querySelector('.side'); let d = $('moi'); if (!me || !s) return; if (!d) { d = document.createElement('div'); d.id = 'moi'; d.className = 'moi'; s.append(d); } d.innerHTML = `<span><b>${E(me.nom)}</b>${RC[me.role]}</span>${installee() ? '' : '<button type="button" id="inst">Installer l’application</button>'}<button type="button" data-a="xout">Se déconnecter</button>`; const i = $('inst'); if (i) i.onclick = installer; }

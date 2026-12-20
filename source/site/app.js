@@ -191,7 +191,7 @@ const rowS = (e, m) => { const x = ecole(e), s = statut(e, m), n = etapes(e, m).
 const V = {
   accueil() {
     const t = (h, n, i, c, x = '', s = '') => `<a class="tile ${x}" style="--c:${c}" href="#${h}">${i}<b>${n}${s ? `<small>${s}</small>` : ''}</b></a>`;
-    return `<div class="vh"><h1>Choisissez un groupe</h1></div>${window.CR_EXT ? '' : `<a class="btn pri gros phb" href="#photo">${icoPhoto}Saisir un CR à partir d’une photo</a>`}<div class="tiles home acc">${Object.entries(DEP).map(([k, n]) => t(k, n[0], ICO[k], `var(--${k})`)).join('')}${t('ados', ADO[0], '<svg viewBox="0 0 48 48"><circle cx="24" cy="15" r="7"/><path d="M11 41c0-9 5-14 13-14s13 5 13 14"/><circle cx="8" cy="21" r="4"/><circle cx="40" cy="21" r="4"/><path d="M2 37c0-5 2-8 6-8M46 37c0-5-2-8-6-8"/></svg>', 'var(--ados)', '', ADO[1])}${t('global', 'CR global', '<svg viewBox="0 0 48 48"><path d="M6 42h36M11 42V26h7v16M21 42V14h7v28M31 42V20h7v22"/></svg>', 'var(--navy)', 'glob')}</div>`;
+    return `<div class="vh"><h1>Choisissez un groupe</h1></div>${window.CR_EXT ? CR_EXT.accueil?.(icoPhoto) || '' : `<a class="btn pri gros phb" href="#photo">${icoPhoto}Saisir un CR à partir d’une photo</a>`}<div class="tiles home acc">${Object.entries(DEP).map(([k, n]) => t(k, n[0], ICO[k], `var(--${k})`)).join('')}${t('ados', ADO[0], '<svg viewBox="0 0 48 48"><circle cx="24" cy="15" r="7"/><path d="M11 41c0-9 5-14 13-14s13 5 13 14"/><circle cx="8" cy="21" r="4"/><circle cx="40" cy="21" r="4"/><path d="M2 37c0-5 2-8 6-8M46 37c0-5-2-8-6-8"/></svg>', 'var(--ados)', '', ADO[1])}${t('global', 'CR global', '<svg viewBox="0 0 48 48"><path d="M6 42h36M11 42V26h7v16M21 42V14h7v28M31 42V20h7v22"/></svg>', 'var(--navy)', 'glob')}</div>`;
   },
   /* un département : deux entrées, les saisies d'un côté, les bilans en chiffres de l'autre */
   dep(k) {
@@ -608,7 +608,7 @@ function ecarts({ e, m, r }) {
 }
 V.coller = () => {
   const t = S.colT || '', l = t.trim() && S.colV ? lireColle(t) : [], bon = l.filter(x => !x.err);
-  return head('Coller un CR', 'L’école et le mois sont reconnus tout seuls.') + `<p class="note">Vous avez la photo d’un CR ? ${lienPhoto() ? 'Touchez « Photo d’un CR » : Claude la lit et vous rend un texte à coller ici.' : 'Envoyez-la au responsable principal : il la fait lire par Claude.'} Vous pouvez aussi coller la réponse d’un missionnaire reçue par WhatsApp. Plusieurs CR à la suite sont acceptés.</p>
+  return head('Coller un CR', 'L’école et le mois sont reconnus tout seuls.') + `<p class="note">Vous avez la photo d’un CR ? ${lienPhoto() ? 'Touchez « Photo d’un CR » : Claude la lit et vous rend un texte à coller ici.' : window.CR_EXT?.accueil?.('') ? '<a href="#photos">Envoyez-la au responsable</a> depuis l’application.' : 'Envoyez-la au responsable principal : il la fait lire par Claude.'} Vous pouvez aussi coller la réponse d’un missionnaire reçue par WhatsApp. Plusieurs CR à la suite sont acceptés.</p>
   <label class="f"><span>Texte du CR</span><textarea class="in" id="col-t" style="min-height:${l.length ? 120 : 240}px" placeholder="CR LMA - Novembre 2026&#10;Disciples fin Novembre : 31&#10;Invités : 40">${E(t)}</textarea></label>
   <div class="acts" style="margin:12px 0 24px">${btn('colpp', 'Coller le texte copié', '', l.length ? '' : 'pri')}${btn('collire', 'Lire le CR')}${lienPhoto()}${t ? btn('colvide', 'Effacer') : ''}</div>
   ${S.colV && t.trim() && !l.length ? '<p class="note neg">Aucun CR reconnu. La première ligne doit être de la forme : CR LMA - Novembre 2026.</p>' : ''}
@@ -618,6 +618,8 @@ V.coller = () => {
 
 /* ---------- Photo d'un CR : lue par Claude, avec le compte de la personne (version Claude seulement) ---------- */
 const ENLIGNE = 'https://konanremis-crypto.github.io/cr-lycee-college/', ARTEFACT = 'https://claude.ai/artifact/UYKFCGhtRB9Gvx5dUXZrto';
+const optEcoles = v => Object.keys(DEP).map(k => `<optgroup label="${DEP[k][0]}">${Object.keys(D.ecoles).filter(x => ecole(x).dep === k && !ecole(x).supprime).sort(byName).map(x => `<option value="${E(x)}" ${v === x ? 'selected' : ''}>${E(ecole(x).nom)}</option>`).join('')}</optgroup>`).join('');
+const optMois = v => { const ms = [...moisN()].reverse().filter(m => m <= addM(NOWM, 1)); return (v && !ms.includes(v) ? [v, ...ms] : ms).map(m => `<option value="${m}" ${v === m ? 'selected' : ''}>${lm(m)}</option>`).join(''); };
 const PH = { imgs: [], docs: null, run: false, err: '', seq: 0 };
 const icoPhoto = '<svg viewBox="0 0 48 48"><path d="M5 15h9l4-6h12l4 6h9v25H5z"/><circle cx="24" cy="27" r="8"/></svg>';
 const lienPhoto = () => window.CR_EXT?.photo?.() ? `<a class="btn" target="_blank" rel="noopener" href="${ARTEFACT}">Photo d’un CR</a>` : '';
@@ -667,14 +669,14 @@ function lignesPh(d) {
   return d.e && d.m ? ecarts({ e: d.e, m: d.m, r: lireWa(d.texte, d.e, d.m) }).map(([a, , c]) => [a, c]) : [];
 }
 V.photo = () => {
-  const ms = [...moisN()].reverse().filter(m => m <= addM(NOWM, 1)), docs = PH.docs || [];
+  const docs = PH.docs || [];
   return head('Photo d’un CR', 'Claude lit la photo et remplit les rubriques.') + (window.CR_EXT ? `<p class="note">La lecture des photos se fait dans la version Claude.</p>` : `
-  <section class="card"><h2>1. Les photos</h2><p class="mut">Une ou plusieurs photos, bien à plat, en pleine lumière, avec l’école et le mois visibles.</p>
+  <section class="card"><h2>1. Les photos</h2><p class="mut">Une ou plusieurs photos, bien à plat, en pleine lumière, avec l’école et le mois visibles. Sur ordinateur, vous pouvez aussi coller une photo copiée (Ctrl + V).</p>
     <div class="acts" style="margin:14px 0"><label class="btn pri gros">Prendre ou choisir une photo<input type="file" id="ph-f" accept="image/*" multiple style="position:absolute;opacity:0;width:1px;height:1px"></label>${PH.imgs.length ? btn('phvide', 'Recommencer') : ''}</div>
     ${PH.imgs.length ? `<div class="phs">${PH.imgs.map((x, i) => `<figure><img src="${x.url}" alt="Photo ${i + 1}"><button type="button" class="x" data-a="phsup" data-i="${i}" aria-label="Retirer la photo ${i + 1}">×</button></figure>`).join('')}</div>${btn('phlire', PH.run ? 'Lecture en cours…' : docs.length ? 'Relire les photos' : 'Lire avec Claude', PH.run ? 'disabled' : '', docs.length ? '' : 'pri gros')}` : ''}
     <p role="status" class="${PH.err ? 'note neg' : 'mut'}" style="margin-top:12px">${E(PH.err || (PH.run ? 'Claude lit la photo. Cela peut prendre une minute.' : ''))}</p></section>
   ${docs.length ? `<h2>2. Vérifiez</h2>${docs.map((d, i) => d.type === 'autre' ? `<section class="card"><h3 style="margin-top:0">Ce n’est pas un CR reconnu</h3><p>${E(d.doutes.join(' ') || 'Aucune rubrique trouvée.')}</p></section>` : `<section class="card"><h3 style="margin-top:0">${d.type === 'ados' ? 'Réunion des ados avec DT' : 'CR mensuel d’une école'}</h3>
-    ${d.type === 'cr' ? `<div class="flt"><label class="f"><span>École</span><select class="in" id="ph-e${i}" data-ph="e" data-i="${i}"><option value="">Choisir l’école…</option>${Object.keys(DEP).map(k => `<optgroup label="${DEP[k][0]}">${Object.keys(D.ecoles).filter(x => ecole(x).dep === k && !ecole(x).supprime).sort(byName).map(x => `<option value="${E(x)}" ${d.e === x ? 'selected' : ''}>${E(ecole(x).nom)}</option>`).join('')}</optgroup>`).join('')}</select></label><label class="f"><span>Mois du CR</span><select class="in" id="ph-m${i}" data-ph="m" data-i="${i}"><option value="">Choisir le mois…</option>${(d.m && !ms.includes(d.m) ? [d.m, ...ms] : ms).map(m => `<option value="${m}" ${d.m === m ? 'selected' : ''}>${lm(m)}</option>`).join('')}</select></label></div>` : ''}
+    ${d.type === 'cr' ? `<div class="flt"><label class="f"><span>École</span><select class="in" id="ph-e${i}" data-ph="e" data-i="${i}"><option value="">Choisir l’école…</option>${optEcoles(d.e)}</select></label><label class="f"><span>Mois du CR</span><select class="in" id="ph-m${i}" data-ph="m" data-i="${i}"><option value="">Choisir le mois…</option>${optMois(d.m)}</select></label></div>` : ''}
     ${d.doutes.length ? `<div class="note"><b>À vérifier :</b><ul style="margin:6px 0 0;padding-left:20px">${d.doutes.map(x => `<li>${E(x)}</li>`).join('')}</ul></div>` : ''}
     ${lignesPh(d).length ? `<div class="scroll"><table class="col"><thead><tr><th>Rubrique</th><th class="l">Lu sur la photo</th></tr></thead><tbody>${lignesPh(d).map(([a, c]) => `<tr><td>${E(a)}</td><td class="l"><b>${E(typeof c === 'number' ? aff(c) : c)}</b></td></tr>`).join('')}</tbody></table></div>` : `<p class="empty">${d.type === 'cr' && !(d.e && d.m) ? 'Choisissez l’école et le mois.' : 'Aucune rubrique reconnue.'}</p>`}
     <details class="plus" style="margin-top:6px"><summary>Corriger le texte lu</summary><textarea class="in" id="ph-t${i}" data-ph="texte" data-i="${i}" style="min-height:200px">${E(d.texte)}</textarea></details>
@@ -928,12 +930,16 @@ document.addEventListener('input', ev => {
   if (d.r) { const f = full(S.e, S.m); document.querySelectorAll('[data-t]').forEach(x => x.textContent = x.dataset.t === 'vari' ? sg(f.vari) : aff(f[x.dataset.t])); }
 });
 document.addEventListener('change', async ev => {
-  if (ev.target.id === 'ph-f') { const l = [...ev.target.files].filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name)).slice(0, 6 - PH.imgs.length); for (const f of l) { const b = await reduire(f); PH.imgs.push({ blob: b, url: URL.createObjectURL(b) }); } PH.seq++; PH.run = false; PH.docs = null; PH.err = l.length ? '' : 'Choisissez une image, six au plus.'; return render(true); }
+  if (ev.target.id === 'ph-f') return ajoutePh([...ev.target.files].filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name)));
   if (ev.target.dataset.ph === 'texte') return render(true);
   const z = ev.target; if (z.dataset.tot || z.dataset.g?.includes('|x.')) { const [e, m, pa] = z.dataset.tot ? [S.e, S.m, 'x.' + z.dataset.tot] : z.dataset.g.split('|'), k = pa.slice(2), j = jsum(e, m)[k]; if (j != null && (num(z.value) ?? 0) < j) { if (z.value.trim()) toast(`Le journal compte déjà ${j}. Pour baisser ce chiffre, modifiez l’action notée.`); z.value = full(e, m)[k]; z.removeAttribute('aria-invalid'); } }
   const t = ev.target, k = { 'f-rub': 'rub', 'f-dep': 'dep', 'f-ec': 'ec', 'f-grp': 'grp', 'f-ind': 'ind', 'f-se': 'se', 'f-sm': 'sm', 'a-t': 'at', 'a-m': 'am', 'a-1': 'ad1', 'a-2': 'ad2', 'n-d': 'nd', 'n-e': 'ne', 'n-t': 'nt', 'n-1': 'n1', 'n-2': 'n2' }[t.id];
   if (k) { S[k] = t.value; if (k === 'dep') S.ec = ''; if (k === 'nd') S.ne = ''; render(true); $(t.id)?.focus(); }
   if (t.id === 'pdate' && t.value) { if (![3, 5].includes(day(t.value).getDay())) { toast('Choisissez un mercredi (enseignement) ou un vendredi (veillée).'); t.value = S.pd; return; } S.pd = t.value; S.m = S.pd.slice(0, 7); subscribe(); render(true); }
+});
+async function ajoutePh(f) { const l = f.slice(0, 6 - PH.imgs.length); for (const x of l) { const b = await reduire(x); PH.imgs.push({ blob: b, url: URL.createObjectURL(b) }); } PH.seq++; PH.run = false; PH.docs = null; PH.err = l.length ? '' : 'Choisissez une image, six au plus.'; render(true); }
+document.addEventListener('paste', ev => { /* coller une photo copiée (Ctrl + V) dans la page « Photo d'un CR » */
+  if (S.v !== 'photo' || window.CR_EXT) return; const f = [...ev.clipboardData.files].filter(x => x.type.startsWith('image/')); if (f.length) { ev.preventDefault(); ajoutePh(f); }
 });
 document.addEventListener('paste', ev => { /* coller un tableau Excel dans la grille */
   const t = ev.target; if (!t.matches?.('[data-g]')) return; const x = ev.clipboardData.getData('text/plain'); if (!/[\t\n]/.test(x.trim())) return; ev.preventDefault();
@@ -951,12 +957,12 @@ function render(force) {
   const a = document.activeElement; if (!force && (down || ($('app').contains(a) && a.matches('input,textarea,select')))) { stale = true; return; } stale = false;
   $('mlab2').textContent = S.v === 'accueil' ? '' : lm(S.m); sync();
   const cur = S.v === 'fiche' ? ecole(S.e).dep : S.v, l = (h, t, c, n) => `<a href="#${h}" ${cur === h ? 'aria-current="page"' : ''}><i ${c ? `style="background:${{ lycee: '#4c6fe0', college: '#1a9e7c', centre: '#b77bf5', primaire: '#c9c7c1', ados: '#ea8a4c' }[h]}"` : ''}></i>${t}${n || ''}</a>`;
-  $('nav').innerHTML = l('accueil', 'Accueil') + '<p>Départements</p>' + Object.keys(DEP).map(k => { return l(k, DEP[k][0], 1); }).join('') + l('ados', ADO[0], 1) + l('global', 'CR global') + '<p>Outils</p>' + (window.CR_EXT ? '' : l('photo', 'Photo d’un CR')) + l('coller', 'Coller un CR') + l('presences', 'Présences') + l('freres', 'Listes des frères') + l('nouveaux', 'Nouveaux frères') + l('series', 'Mois passés') + l('stats', 'Graphiques') + l('bilans', 'Trier les bilans') + l('ecoles', 'Base des écoles') + (window.CR_EXT ? CR_EXT.nav(l) : '');
+  $('nav').innerHTML = l('accueil', 'Accueil') + '<p>Départements</p>' + Object.keys(DEP).map(k => { return l(k, DEP[k][0], 1); }).join('') + l('ados', ADO[0], 1) + l('global', 'CR global') + '<p>Outils</p>' + (window.CR_EXT ? CR_EXT.navPhotos?.(l) || '' : l('photo', 'Photo d’un CR')) + l('coller', 'Coller un CR') + l('presences', 'Présences') + l('freres', 'Listes des frères') + l('nouveaux', 'Nouveaux frères') + l('series', 'Mois passés') + l('stats', 'Graphiques') + l('bilans', 'Trier les bilans') + l('ecoles', 'Base des écoles') + (window.CR_EXT ? CR_EXT.nav(l) : '');
   if (!isReady()) { $('app').innerHTML = `<h1>CR Lycée-Collège</h1><p class="note" style="margin-top:16px">${msg}</p>`; return; }
   const y = scrollY; $('app').innerHTML = S.v === 'fiche' ? D.ecoles[S.e] ? V.fiche(S.e) : '<p class="empty">École introuvable.</p>' : DEP[S.v] ? V.dep(S.v) : V[S.v](); scrollTo(0, y); sync(); if (S.v === 'stats') drawPres();
 }
 let msg = 'Chargement des comptes rendus…';
-function route() { const h = location.hash.slice(1); S.qf = ''; if (h === 'freres' || h.startsWith('freres-')) { S.v = 'freres'; S.fe = h.slice(7); } else if (h.startsWith('cr-')) { const e = h.slice(3); if (S.v !== 'fiche' || S.e !== e) S.et = statut(e, S.m) === 't' ? 6 : S.et && S.e === e ? S.et : 1; S.v = 'fiche'; S.e = e; } else { const [d, u] = h.split('-'); S.sub = (DEP[d] || d === 'ados') && ['saisies', 'bilans'].includes(u) ? u : ''; S.v = DEP[d] || d === 'ados' ? d : [...(window.CR_EXT ? [] : ['photo']), 'nouveaux', 'coller', 'presences', 'bilans', 'ecoles', 'global', 'stats', 'series', ...(window.CR_EXT ? ['utilisateurs'] : [])].includes(h) ? h : 'accueil'; } render(true); scrollTo(0, 0); }
+function route() { const h = location.hash.slice(1); S.qf = ''; if (h === 'freres' || h.startsWith('freres-')) { S.v = 'freres'; S.fe = h.slice(7); } else if (h.startsWith('cr-')) { const e = h.slice(3); if (S.v !== 'fiche' || S.e !== e) S.et = statut(e, S.m) === 't' ? 6 : S.et && S.e === e ? S.et : 1; S.v = 'fiche'; S.e = e; } else { const [d, u] = h.split('-'); S.sub = (DEP[d] || d === 'ados') && ['saisies', 'bilans'].includes(u) ? u : ''; S.v = DEP[d] || d === 'ados' ? d : [...(window.CR_EXT ? [] : ['photo']), 'nouveaux', 'coller', 'presences', 'bilans', 'ecoles', 'global', 'stats', 'series', ...(window.CR_EXT ? ['utilisateurs', 'photos'] : [])].includes(h) ? h : 'accueil'; } render(true); scrollTo(0, 0); }
 
 /* ---------- Connexion aux données ---------- */
 function listen(col, q) {
@@ -984,7 +990,7 @@ async function start(st) {
   if (!db) { clearTimeout(t); msg = 'Connectez-vous à Claude pour ouvrir les comptes rendus.'; return render(true); }
   subscribe();
 }
-if (window.CR_EXT) { V.utilisateurs = () => CR_EXT.page(); Object.assign(A, CR_EXT.actions); Object.assign(M, CR_EXT.fenetres); window.CR = { E, head, btn, fld, open, close, showModal, toast, render, put, envoyer, isReady, modal: () => S.modal?.d, sync,
+if (window.CR_EXT) { V.utilisateurs = () => CR_EXT.page(); V.photos = () => CR_EXT.photos(); Object.assign(A, CR_EXT.actions); Object.assign(M, CR_EXT.fenetres); window.CR = { E, head, btn, fld, open, close, showModal, toast, render, put, envoyer, isReady, reduire, optEcoles, optMois, lm, nomE: e => ecole(e).nom || e, ecoleOk: e => !!D.ecoles[e], aller: (e, m) => A.fiche({ e, m }), moisCourant: () => S.m, ARTEFACT, modal: () => S.modal?.d, sync,
   /* rien en cours : ni fenêtre ouverte, ni saisie, ni enregistrement */
   fini: () => !Object.keys(pend).length && !Object.values(busy).some(x => x.run), libre: () => !S.modal && CR.fini() && !($('app').contains(document.activeElement) && document.activeElement.matches('input,textarea,select')), repere: () => ({ m: S.m, pd: S.pd, per: S.per }) }; }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S })); hot?.ready ? hot.ready(start) : start(hot?.data);

@@ -20,6 +20,18 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChange'])
         && request.resource.data.mustChange == false);
     }
+    // photos de CR : chacun envoie en son nom et ne voit que les siennes ; les responsables voient tout
+    match /envois/{id} {
+      allow read: if responsable() || (ecrit() && resource.data.uid == request.auth.uid);
+      allow create: if ecrit() && request.resource.data.uid == request.auth.uid && request.resource.data.etat == 'a';
+      allow update: if responsable();
+      allow delete: if responsable() || (ecrit() && resource.data.uid == request.auth.uid);
+    }
+    match /images/{id} {
+      allow read: if responsable() || (ecrit() && resource.data.uid == request.auth.uid);
+      allow create: if ecrit() && request.resource.data.uid == request.auth.uid;
+      allow delete: if responsable() || (ecrit() && resource.data.uid == request.auth.uid);
+    }
     match /ecoles/{id} { allow read: if lit(); allow create, update: if ecrit(); allow delete: if responsable(); }
     match /mois/{id} { allow read: if lit(); allow create, update: if ecrit(); allow delete: if responsable(); }
     match /rapports/{id} { allow read: if lit(); allow create, update: if ecrit(); allow delete: if responsable(); }
