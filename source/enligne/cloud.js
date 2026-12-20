@@ -337,7 +337,7 @@
      L'application compare sa version à celle en ligne. Elle se recharge seule quand on l'ouvre, quand on y revient ou
      quand on ne s'en sert pas ; jamais pendant une saisie : un bouton est alors proposé. */
   let agi = Date.now(), vu = Date.now(), enCours = false; for (const x of ['pointerdown', 'keydown', 'scroll', 'input']) addEventListener(x, () => agi = Date.now(), { passive: true, capture: true });
-  const calme = () => { if (!splash.hidden && !splash.classList.contains('out')) return ![...splash.querySelectorAll('input')].some(i => i.value && (i.type === 'password' || i === document.activeElement)); return !!window.CR?.libre() && !attente() && (document.hidden || Date.now() - vu < 4000 || Date.now() - agi > 30000); };
+  const calme = () => { if (!splash.hidden && !splash.classList.contains('out')) return !splash.querySelector('form'); return !!window.CR?.libre() && !attente() && (document.hidden || Date.now() - vu < 4000 || Date.now() - agi > 30000); };
   function recharger() { try { sessionStorage.setItem('cr-maj', JSON.stringify({ t: Date.now(), dedans: fait, s: window.CR?.repere() })); } catch { /* stockage fermé */ } location.reload(); }
   async function verifier() {
     if (enCours || navigator.onLine === false) return; enCours = true;
