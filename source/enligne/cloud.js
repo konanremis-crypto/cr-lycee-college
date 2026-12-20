@@ -3,6 +3,7 @@
 (function () {
   'use strict';
   const CFG = /*FIREBASE*/null/*FIN*/;
+  const VERSION = '/*VERSION*/';
   const ADMIN = { mail: '/*ADMIN_MAIL*/', nom: '/*ADMIN_NOM*/' };
   const ROLES = { lecteur: 'Lecteur : consulte seulement', missionnaire: 'Missionnaire : remplit les CR', responsable: 'Responsable : tout, y compris les utilisateurs' };
   const RC = { lecteur: 'Lecteur', missionnaire: 'Missionnaire', responsable: 'Responsable' };
@@ -11,12 +12,17 @@
   const toast = t => window.CR?.toast(t), redraw = () => window.CR?.render();
   let me = null, membres = [], connu = false, veut = false, pret;
   const ready = new Promise(r => pret = r);
+  /* après une mise à jour, on revient là où on était */
+  let nouvelle = '', maj = null; try { maj = JSON.parse(sessionStorage.getItem('cr-maj')); sessionStorage.removeItem('cr-maj'); if (maj && Date.now() - maj.t > 60000) maj = null; } catch { /* stockage fermé */ }
+  if (maj?.dedans) veut = true;
+  const reprise = () => maj?.s || {};
 
   const css = document.createElement('style');
   css.textContent = `.lg{display:grid;gap:10px;width:min(400px,100%)}.spi .lg{margin:0 auto 0 0}.lg b{font:800 20px/1.2 Montserrat,system-ui,sans-serif}.spi .lg p{display:block;margin:0;font-size:16px}.lg label{display:grid;gap:4px;font-size:15px;text-align:left}.lg input{min-height:50px;padding:0 14px;border-radius:12px;border:1px solid #ffffff66;background:#ffffff14;color:#fff;font-size:17px}.lg input:focus{outline:3px solid #f3c34e}.spi .lg button[type=submit]{width:100%}.spi .lg .lk{min-width:0;min-height:40px;background:none;box-shadow:none;color:#fff;text-decoration:underline;font:600 15px "Source Sans 3",system-ui,sans-serif;letter-spacing:0}.spi .lg .er{color:#ffc2b8;min-height:1.3em;font-size:15px}.spi .lg .er.ok{color:#bff0d2}
   .moi{border-top:1px solid #ffffff30;padding:12px 8px 0;font-size:14px;display:grid;gap:8px}.moi b{display:block;font-size:16px;color:#fff}.moi button{min-height:40px;border:1px solid #ffffff40;background:none;color:#fff;border-radius:9px;font-weight:600;font-size:14px}
   .spi .inst button{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-width:220px;min-height:52px;margin-top:16px;background:#ffffff14;color:#fff;border:1.5px solid #f3c34e;box-shadow:none;font:700 17px "Source Sans 3",system-ui,sans-serif;letter-spacing:0;padding:0 22px}.inst button:hover{background:#ffffff26}.inst svg{width:22px;height:22px;fill:none;stroke:#ffd768;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
   #guide{position:fixed;inset:0;z-index:80;background:#050f2bd9;display:grid;place-items:center;padding:16px}#guide[hidden]{display:none}#guide>div{background:var(--bg);color:var(--ink);border-radius:18px;padding:24px;max-width:440px;width:100%}#guide ol{padding-left:24px;font-size:18px;display:grid;gap:12px;margin:16px 0 22px}#guide .btn{width:100%;min-height:52px;font-size:17px}
+  .etl{position:sticky;top:0;z-index:7;background:#f3c34e;color:#0b2550;padding:8px 16px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:center;text-align:center;font-weight:600}.etl[hidden]{display:none}.etl button{min-height:40px;border:0;border-radius:9px;background:#0a1f4d;color:#fff;font-weight:700;padding:0 16px}@media(max-width:899px){.etl{top:56px}}
   @media(max-width:760px),(orientation:portrait){.spi .lg{margin:auto}.spi .inst button{margin-top:10px;width:min(400px,100%)}.splash>img{max-height:calc(100svh - 200px)}.splash.cnx>img{max-height:34svh;object-fit:cover;object-position:top}}`;
   document.head.append(css);
 
@@ -114,16 +120,26 @@
       uMoi?.(); uMoi = ref.onSnapshot(x => { const v = x.data(); if (!x.metadata.fromCache && (!v || v.actif === false)) sortir(); else if (v && v.role !== me.role) location.reload(); }, () => {});
       if (me.role === 'responsable') { uTous?.(); uTous = fs.collection('membres').onSnapshot(s => { membres = s.docs.map(x => ({ ...x.data(), uid: x.id })); redraw(); }, () => {}); }
       if (me.mustChange) { veut = true; return premierMdp(); }
-      pret(); if (veut) entrer();
+      pret(); if (veut) entrer(); if (maj) toast('Application mise à jour.');
     } catch (e) { connu = true; veut = true; connexion('Connexion impossible pour le moment. Vérifiez le réseau, puis réessayez.'); }
   });
 
   /* ---------- Données : même interface que la version Claude ---------- */
   /* écriture : on fusionne toujours, pour ne jamais effacer ce qu'un autre appareil a saisi ; hors ligne, Firebase garde et enverra plus tard */
   const ecrire = (path, d) => { const p = fs.doc(path).set(d, { merge: true }).catch(e => { if (fini) { toast('Une saisie a été refusée par le serveur. Rechargez la page.'); return; } throw e?.code === 'permission-denied' ? { code: 'invalid_argument' } : e; }); let fini = false; return Promise.race([p, new Promise(r => setTimeout(() => { fini = true; r(); }, 2500))]); };
+  /* état réel de la synchronisation : ce qui n'est pas encore arrivé au serveur est signalé */
+  const suivis = new Set(), etl = document.createElement('div'); etl.className = 'etl'; etl.hidden = true; etl.setAttribute('role', 'status'); $('app').before(etl);
+  const horsLigne = () => navigator.onLine === false || [...suivis].some(x => x.loin), attente = () => [...suivis].some(x => x.att);
+  const etat = () => horsLigne() ? ['', attente() ? 'Hors ligne : saisies gardées, à envoyer' : 'Hors ligne'] : attente() ? ['', 'Envoi en cours…'] : ['ok', 'Tout est synchronisé'];
+  function bandeau() {
+    const h = !!me && horsLigne(), k = h ? 'h' : nouvelle ? 'n' : ''; window.CR?.sync(); etl.hidden = !k; if (!k) return;
+    if (k === 'h') etl.textContent = attente() ? 'Pas de connexion. Vos saisies sont gardées sur cet appareil et partiront seules au retour du réseau.' : 'Pas de connexion. Vous voyez les dernières données reçues ; vous pouvez continuer à saisir.';
+    else if (!etl.querySelector('button')) { etl.innerHTML = '<span>Une nouvelle version de l’application est prête.</span><button type="button">Mettre à jour</button>'; etl.querySelector('button').onclick = async ev => { ev.target.disabled = true; for (let i = 0; i < 30 && !CR.fini(); i++) await new Promise(r => setTimeout(r, 100)); recharger(); }; }
+  }
+  for (const x of ['online', 'offline']) addEventListener(x, bandeau);
   const lire = q => ({
     where: (a, b, c) => lire(q.where(a, b, c)), limit: n => lire(q.limit(n)), doc: id => ({ id: id || fs.collection('x').doc().id }),
-    onSnapshot(ok, ko) { let t, der; const un = q.onSnapshot({ includeMetadataChanges: true }, s => { der = s; clearTimeout(t); ok(s); if (s.metadata.fromCache) t = setTimeout(() => ok({ docs: der.docs, metadata: { fromCache: false } }), navigator.onLine === false ? 300 : 5000); }, ko); return () => { clearTimeout(t); un(); }; }
+    onSnapshot(ok, ko) { let t, der; const suivi = { att: false, loin: false }; suivis.add(suivi); const un = q.onSnapshot({ includeMetadataChanges: true }, s => { der = s; clearTimeout(t); suivi.att = !!s.metadata.hasPendingWrites; if (!s.metadata.fromCache) suivi.loin = false; ok(s); bandeau(); if (s.metadata.fromCache) t = setTimeout(() => { suivi.loin = true; bandeau(); ok({ docs: der.docs, metadata: { fromCache: false } }); }, navigator.onLine === false ? 300 : 5000); }, ko); return () => { clearTimeout(t); suivis.delete(suivi); un(); }; }
   });
   const db = { collection: c => lire(fs.collection(c)), doc: p => ({ set: d => ecrire(p, d), update: d => ecrire(p, d) }) };
 
@@ -139,6 +155,7 @@
   const provisoire = () => { const c = 'abcdefghjkmnpqrstuvwxyz23456789', a = crypto.getRandomValues(new Uint32Array(8)); return [...a].map(x => c[x % c.length]).join(''); };
   const COLS = ['ecoles', 'mois', 'rapports', 'actions', 'presences'];
   window.CR_EXT = {
+    etat, reprise,
     nav: l => resp() ? l('utilisateurs', 'Utilisateurs') : '',
     page() {
       if (!resp()) return '<p class="empty">Cette page est réservée aux responsables.</p>';
@@ -185,5 +202,19 @@
   /* compte de la personne, en bas du menu ; installation sur le téléphone */
   function pied() { const s = document.querySelector('.side'); let d = $('moi'); if (!me || !s) return; if (!d) { d = document.createElement('div'); d.id = 'moi'; d.className = 'moi'; s.append(d); } d.innerHTML = `<span><b>${E(me.nom)}</b>${RC[me.role]}</span>${installee() ? '' : '<button type="button" id="inst">Installer l’application</button>'}<button type="button" data-a="xout">Se déconnecter</button>`; const i = $('inst'); if (i) i.onclick = installer; }
   ready.then(pied);
+  /* ---------- Mise à jour automatique ----------
+     L'application compare sa version à celle en ligne. Elle se recharge seule quand on l'ouvre, quand on y revient ou
+     quand on ne s'en sert pas ; jamais pendant une saisie : un bouton est alors proposé. */
+  let agi = Date.now(), vu = Date.now(), enCours = false; for (const x of ['pointerdown', 'keydown', 'scroll', 'input']) addEventListener(x, () => agi = Date.now(), { passive: true, capture: true });
+  const calme = () => { if (!splash.hidden && !splash.classList.contains('out')) return ![...splash.querySelectorAll('input')].some(i => i.value); return !!window.CR?.libre() && !attente() && (document.hidden || Date.now() - vu < 4000 || Date.now() - agi > 30000); };
+  function recharger() { try { sessionStorage.setItem('cr-maj', JSON.stringify({ t: Date.now(), dedans: !!me && (splash.hidden || splash.classList.contains('out')), s: window.CR?.repere() })); } catch { /* stockage fermé */ } location.reload(); }
+  async function verifier() {
+    if (enCours || navigator.onLine === false) return; enCours = true;
+    try {
+      if (!nouvelle) { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).version; if (v && v !== VERSION && (await (await fetch(location.pathname, { cache: 'reload' })).text()).includes(`VERSION = '${v}'`)) nouvelle = v; }
+      if (nouvelle) { if (calme()) recharger(); else bandeau(); }
+    } catch { /* réseau absent : on réessaiera */ } enCours = false;
+  }
+  if (location.protocol === 'https:' || window.__essaiMaj) { setTimeout(verifier, 1500); setInterval(verifier, window.__essaiMaj || 120000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { vu = Date.now(); verifier(); } else if (nouvelle) verifier(); }); addEventListener('online', verifier); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 })();

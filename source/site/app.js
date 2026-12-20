@@ -85,7 +85,8 @@ async function flush(col, id) {
 const flushAll = () => { for (const p in pend) if (!busy[p]?.run) { clearTimeout(busy[p]?.t); const [c, i] = p.split('/'); flush(c, i); } };
 function sync() {
   const b = $('sync'), n = Object.keys(pend).length + Object.values(busy).filter(x => x.run).length;
-  const [c, t] = dead ? ['off', 'Connexion perdue : rechargez la page'] : failed ? ['off', 'Non enregistré. Réessayer'] : !isReady() ? ['', 'Connexion…'] : n ? ['', 'Enregistrement…'] : ['ok', 'Tout est enregistré'];
+  const x = !dead && !failed && isReady() && !n && window.CR_EXT?.etat?.();
+  const [c, t] = x ? x : dead ? ['off', 'Connexion perdue : rechargez la page'] : failed ? ['off', 'Non enregistré. Réessayer'] : !isReady() ? ['', 'Connexion…'] : n ? ['', 'Enregistrement…'] : ['ok', 'Tout est enregistré'];
   b.className = 'sync ' + c; b.textContent = t; if ($('sv')) $('sv').textContent = t;
 }
 
@@ -664,7 +665,8 @@ function subscribe() {
   if (!fixes) { fixes = true; listen('ecoles', db.collection('ecoles').limit(500)); listen('mois', db.collection('mois').limit(500)); }
 }
 async function start(st) {
-  if (st?.S) S = { ...S, ...st.S };
+  if (st?.S) S = { ...S, ...st.S }; S = { ...S, ...window.CR_EXT?.reprise?.() };
+  if (!window.CR_EXT && window.claude?.use) { const n = document.createElement('p'); n.className = 'note essai'; n.innerHTML = '<b>Version d’essai dans Claude.</b> Ce qui est saisi ici ne va pas dans l’application en ligne. <a href="https://konanremis-crypto.github.io/cr-lycee-college/" target="_blank" rel="noopener">Ouvrir l’application en ligne</a>'; $('app').before(n); }
   $('splash').hidden = !!S.in; $('enter').onclick = () => { S.in = true; $('splash').classList.add('out'); setTimeout(() => $('splash').hidden = true, 420); };
   addEventListener('hashchange', route); route(); if (S.modal) showModal();
   const t = setTimeout(() => { if (!isReady()) { msg = 'Les données ne répondent pas encore. Vérifiez votre connexion ; l’affichage se fera dès qu’elles arrivent.'; render(true); } }, 10000);
@@ -672,6 +674,8 @@ async function start(st) {
   if (!db) { clearTimeout(t); msg = 'Connectez-vous à Claude pour ouvrir les comptes rendus.'; return render(true); }
   subscribe();
 }
-if (window.CR_EXT) { V.utilisateurs = () => CR_EXT.page(); Object.assign(A, CR_EXT.actions); Object.assign(M, CR_EXT.fenetres); window.CR = { E, head, btn, fld, open, close, showModal, toast, render, put, envoyer, isReady, modal: () => S.modal?.d }; }
+if (window.CR_EXT) { V.utilisateurs = () => CR_EXT.page(); Object.assign(A, CR_EXT.actions); Object.assign(M, CR_EXT.fenetres); window.CR = { E, head, btn, fld, open, close, showModal, toast, render, put, envoyer, isReady, modal: () => S.modal?.d, sync,
+  /* rien en cours : ni fenêtre ouverte, ni saisie, ni enregistrement */
+  fini: () => !Object.keys(pend).length && !Object.values(busy).some(x => x.run), libre: () => !S.modal && CR.fini() && !($('app').contains(document.activeElement) && document.activeElement.matches('input,textarea,select')), repere: () => ({ m: S.m, pd: S.pd, per: S.per }) }; }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S })); hot?.ready ? hot.ready(start) : start(hot?.data);
 }
