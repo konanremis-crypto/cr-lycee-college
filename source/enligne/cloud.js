@@ -179,7 +179,7 @@
   const provisoire = () => { const c = 'abcdefghjkmnpqrstuvwxyz23456789', a = crypto.getRandomValues(new Uint32Array(8)); return [...a].map(x => c[x % c.length]).join(''); };
   const COLS = ['ecoles', 'mois', 'rapports', 'actions', 'presences'];
   window.CR_EXT = {
-    etat, reprise,
+    etat, reprise, photo: () => me?.mail === ADMIN.mail,
     nav: l => resp() ? l('utilisateurs', 'Utilisateurs') : '',
     page() {
       if (!resp()) return '<p class="empty">Cette page est réservée aux responsables.</p>';
