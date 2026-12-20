@@ -160,11 +160,11 @@
   /* ---------- Photos de CR envoyées depuis l'application ----------
      « envois » : qui, quelle école, quel mois ; « images » : les photos elles-mêmes, lues seulement quand on les ouvre.
      Un missionnaire ne voit que ses envois ; les responsables voient tout (règles de sécurité). */
-  let envois = [], photosOk = false; const EN = { e: '', m: '', note: '', imgs: [], run: false, err: '' }, VU = {};
+  let envois = [], tousEnv = [], photosOk = false; const EN = { e: '', m: '', note: '', imgs: [], run: false, err: '' }, VU = {};
   const peutEnvoyer = () => photosOk && ['missionnaire', 'responsable'].includes(me?.role);
   function suivreEnvois() {
-    uEnv?.(); uEnv = null; envois = []; photosOk = false; if (!['missionnaire', 'responsable'].includes(me?.role)) return;
-    const c = fs.collection('envois'); uEnv = (me.role === 'responsable' ? c : c.where('uid', '==', me.uid)).onSnapshot(s => { photosOk = true; envois = s.docs.map(x => ({ ...x.data(), id: x.id })).sort((a, b) => b.at - a.at); redraw(); }, () => { photosOk = false; redraw(); });
+    uEnv?.(); uEnv = null; envois = []; tousEnv = []; photosOk = false; if (!['missionnaire', 'responsable'].includes(me?.role)) return;
+    const c = fs.collection('envois'); uEnv = (me.role === 'responsable' ? c : c.where('uid', '==', me.uid)).onSnapshot(s => { photosOk = true; tousEnv = s.docs.map(x => ({ ...x.data(), id: x.id })).sort((a, b) => b.at - a.at); envois = tousEnv.filter(x => !x.supprime); redraw(); }, () => { photosOk = false; redraw(); });
   }
   const aSaisir = () => resp() ? envois.filter(x => x.etat !== 's').length : 0;
   const titreE = x => x.ecole === 'ados' ? 'Réunion des ados' : CR.nomE(x.ecole), quand = t => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
@@ -215,7 +215,7 @@
     where: (a, b, c) => lire(q.where(a, b, c), n + ':' + c), limit: k => lire(q.limit(k), n), doc: id => ({ id: id || fs.collection('x').doc().id }),
     onSnapshot(ok, ko) { let t, der; const suivi = { att: false, loin: false }; suivis.add(suivi); if (n && vides()[n]) setTimeout(() => der || ok({ docs: [], metadata: { fromCache: false } }), 0); const un = q.onSnapshot({ includeMetadataChanges: true }, s => { der = s; clearTimeout(t); suivi.att = !!s.metadata.hasPendingWrites; if (!s.metadata.fromCache) { suivi.loin = false; if (n) noteVide(n, !s.docs.length); } ok(s); bandeau(); if (s.metadata.fromCache) t = setTimeout(() => { suivi.loin = true; bandeau(); ok({ docs: der.docs, metadata: { fromCache: false } }); }, navigator.onLine === false ? 300 : 5000); }, ko); return () => { clearTimeout(t); suivis.delete(suivi); un(); }; }
   });
-  const db = { collection: c => lire(fs.collection(c), c), doc: p => ({ set: d => ecrire(p, d), update: d => ecrire(p, d) }) };
+  const db = { collection: c => lire(fs.collection(c), c), doc: p => ({ set: d => ecrire(p, d), update: d => ecrire(p, d), delete: () => Promise.race([fs.doc(p).delete(), new Promise((_, ko) => setTimeout(() => ko(new Error('reseau')), 8000))]) }) };
 
   /* ---------- Fichiers : on peut enregistrer ou partager directement ---------- */
   const MIME = { jpg: 'image/jpeg', pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', json: 'application/json' };
@@ -239,7 +239,10 @@
   const provisoire = () => { const c = 'abcdefghjkmnpqrstuvwxyz23456789', a = crypto.getRandomValues(new Uint32Array(8)); return [...a].map(x => c[x % c.length]).join(''); };
   const COLS = ['ecoles', 'mois', 'rapports', 'actions', 'presences'];
   window.CR_EXT = {
-    etat, reprise, uid: () => me?.uid, photo: () => me?.mail === ADMIN.mail,
+    etat, reprise, uid: () => me?.uid, nom: () => me?.nom || '', admin: () => resp(), ecrit: () => ['missionnaire', 'responsable'].includes(me?.role),
+    /* demandé au serveur, jamais à la copie de l'appareil : on ne détruit pas une école sur une information ancienne */
+    existe: async (c, e) => { const q = fs.collection(c), s = await (c === 'presences' ? q.where(new firebase.firestore.FieldPath('n', e), '>=', 0) : q.where('ecole', '==', e)).limit(1).get({ source: 'server' }); return s.docs.length > 0; },
+    jetes: () => tousEnv.filter(x => x.supprime).map(x => ({ id: x.id, t: titreE(x), x: [x.mois && CR.lm(x.mois), x.nom].filter(Boolean).join(', '), supLe: x.supLe, supPar: x.supPar, rest: () => fs.doc('envois/' + x.id).set({ supprime: false, supLe: null, supPar: null }, { merge: true }), fin: () => retirer(x.id, x.n) })), photo: () => me?.mail === ADMIN.mail,
     photos: pagePhotos, accueil: ico => peutEnvoyer() ? `<a class="btn pri gros phb" href="#photos">${ico}${resp() ? aSaisir() ? `Photos de CR à saisir : ${aSaisir()}` : 'Photos des CR' : 'Envoyer la photo d’un CR'}</a>` : '',
     navPhotos: l => peutEnvoyer() ? l('photos', 'Photos des CR', 0, aSaisir() ? `<span class="nb">${aSaisir()}</span>` : '') : '',
     nav: l => resp() ? l('utilisateurs', 'Utilisateurs') : '',
@@ -274,7 +277,7 @@
       async xphcop(d) { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': enBlob(VU[d.i][0], 1) })]); toast(VU[d.i].length > 1 ? 'Première photo copiée. Pour les autres, enregistrez-les.' : 'Photo copiée. Collez-la avec Ctrl + V.'); } catch { toast('Copie impossible ici. Enregistrez la photo.'); } },
       xphf(d) { const x = envois.find(v => v.id === d.i); CR.close(); CR.aller(x.ecole, x.mois); },
       async xphs(d) { const x = envois.find(v => v.id === d.i); try { await fs.doc('envois/' + x.id).set({ etat: x.etat === 's' ? 'a' : 's' }, { merge: true }); CR.close(); } catch { toast('Modification refusée.'); } },
-      async xphd(d, b) { const m = CR.modal(); if (!m.sur) { m.sur = 1; return CR.showModal(); } b.disabled = true; const x = envois.find(v => v.id === d.i); try { await retirer(x.id, x.n); toast('Photo supprimée.'); } catch { toast('Suppression refusée.'); } CR.close(); },
+      async xphd(d, b) { const m = CR.modal(); if (!m.sur) { m.sur = 1; return CR.showModal(); } b.disabled = true; const x = envois.find(v => v.id === d.i); try { await fs.doc('envois/' + x.id).set({ supprime: true, supLe: new Date().toISOString(), supPar: me.nom }, { merge: true }); toast('Photo mise à la corbeille.'); } catch { toast('Suppression refusée.'); } CR.close(); },
       xnew: () => CR.open('xnew', { nom: '', mail: '', role: 'missionnaire' }), xmod: d => CR.open('xmod', { ...membres.find(m => m.uid === d.u) }),
       async xadd(_, b) {
         const d = CR.modal(), mail = ident(d.mail), nom = (d.nom || '').trim(); if (!nom) return toast('Écrivez le nom.'); if (!mail) return toast('Écrivez un numéro de téléphone ou un e-mail valable.');

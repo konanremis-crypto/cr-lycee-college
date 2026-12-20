@@ -24,13 +24,15 @@ service cloud.firestore {
     match /envois/{id} {
       allow read: if responsable() || (ecrit() && resource.data.uid == request.auth.uid);
       allow create: if ecrit() && request.resource.data.uid == request.auth.uid && request.resource.data.etat == 'a';
-      allow update: if responsable();
-      allow delete: if responsable() || (ecrit() && resource.data.uid == request.auth.uid);
+      // son auteur peut mettre une photo à la corbeille et l'en sortir ; effacer pour toujours est réservé aux responsables
+      allow update: if responsable() || (ecrit() && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['supprime', 'supLe', 'supPar']));
+      allow delete: if responsable();
     }
     match /images/{id} {
       allow read: if responsable() || (ecrit() && resource.data.uid == request.auth.uid);
       allow create: if ecrit() && request.resource.data.uid == request.auth.uid;
-      allow delete: if responsable() || (ecrit() && resource.data.uid == request.auth.uid);
+      allow delete: if responsable();
     }
     match /ecoles/{id} { allow read: if lit(); allow create, update: if ecrit(); allow delete: if responsable(); }
     match /mois/{id} { allow read: if lit(); allow create, update: if ecrit(); allow delete: if responsable(); }
