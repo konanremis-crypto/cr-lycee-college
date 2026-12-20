@@ -706,7 +706,7 @@ function waCR(e, m) {
   sec(`PLAN DE CONQUÊTE DE ${lm(addM(m, 1)).toUpperCase()}`, (r.plan || []).filter(Boolean).map(t => `• ${t1(t)}`));
   sec('CR DES MISSIONNAIRES', crRows(e, m).filter(c => CRK.some(k => c[k])).map(c => `• *${c.n}* : ${CRK.filter(k => c[k]).map(k => `${k} ${c[k]}`).join(', ')}`));
   sec('CR DU DIRIGEANT DE L’ÉCOLE', [CRK.some(k => r.crd?.[k]) && `• ${CRK.filter(k => r.crd[k]).map(k => `${k} ${r.crd[k]}`).join(', ')}`, r.crd?.note && t1(r.crd.note)]);
-  L.push('━━━━━━━━━━━━━━', '_Disciple de Jésus-Christ pour faire des disciples de Jésus-Christ dans les écoles_'); return L.join('\n');
+  L.push('━━━━━━━━━━━━━━', '_Des disciples de Jésus-Christ pour faire des disciples de Jésus-Christ dans les écoles_'); return L.join('\n');
 }
 const tel = s => { let n = String(s || '').replace(/\D/g, '').replace(/^00/, ''); return n.length === 10 ? '225' + n : n.length > 10 ? n : ''; };
 const envoyer = (titre, t, ms = []) => open('envoi', { titre, t, ms, num: '' });
