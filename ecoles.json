@@ -1,0 +1,766 @@
+{
+"ecoles": {
+"lsy": {
+"nom": "LSY",
+"officiel": "Lycée Scientifique de Yamoussoukro",
+"dep": "lycee",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 1
+},
+"lmx": {
+"nom": "LMX",
+"officiel": "Lycée Mixte 1 et 2",
+"dep": "lycee",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 2
+},
+"municipal": {
+"nom": "Municipal",
+"officiel": "Collège Municipal",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 3
+},
+"lma": {
+"nom": "LMA",
+"officiel": "Lycée Mamie Adjoua",
+"dep": "lycee",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 4
+},
+"fontaine": {
+"nom": "Fontaine",
+"officiel": "Collège Fontaine",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 5
+},
+"konan-2": {
+"nom": "Konan 2",
+"officiel": "Collège Konan 2",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 6
+},
+"bad": {
+"nom": "BAD",
+"officiel": "Lycée Moderne BAD",
+"dep": "lycee",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 7
+},
+"google-cephy": {
+"nom": "Google Céphy",
+"officiel": "Collège Google Cephy",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 8
+},
+"heleis": {
+"nom": "Héléis",
+"officiel": "Collège Héléis 1 et 2",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 9
+},
+"cale": {
+"nom": "CALE",
+"officiel": "Collège Albert Einstein",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 10
+},
+"kouakou-aurelie": {
+"nom": "Kouakou Aurélie",
+"officiel": "Collège Kouakou Aurélie",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 11
+},
+"aries": {
+"nom": "Ariès",
+"officiel": "Collège Ariès",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 12
+},
+"eden": {
+"nom": "Eden",
+"officiel": "Collège Eden",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 13
+},
+"lpy": {
+"nom": "LPY",
+"officiel": "Lycée Professionnel de Yamoussoukro",
+"dep": "centre",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 14
+},
+"sinzibo": {
+"nom": "Sinzibo",
+"officiel": "Collège Sinzibo",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 15
+},
+"gandhi": {
+"nom": "Gandhi",
+"officiel": "Collège Gandhi",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 16
+},
+"notre-dame-2": {
+"nom": "Notre Dame 2",
+"officiel": "Collège Notre-Dame des Lacs 2",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 17
+},
+"lycee-moderne": {
+"nom": "Lycée Moderne",
+"officiel": "Lycée Moderne",
+"dep": "lycee",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"lycee-moderne-1": {
+"nom": "Lycée Moderne 1",
+"officiel": "Lycée Moderne 1",
+"dep": "lycee",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"lycee-moderne-2": {
+"nom": "Lycée Moderne 2",
+"officiel": "Lycée Moderne 2",
+"dep": "lycee",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"centre-polytechnique-du-centre": {
+"nom": "Centre Polytechnique du Centre",
+"officiel": "Centre Polytechnique du Centre",
+"dep": "centre",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"groupe-scolaire-k-l-djedri-technique": {
+"nom": "Groupe Scolaire K.L. Djedri Technique",
+"officiel": "Groupe Scolaire K.L. Djedri Technique",
+"dep": "centre",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"iscae": {
+"nom": "ISCAE",
+"officiel": "ISCAE",
+"dep": "centre",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-athena": {
+"nom": "Collège Athéna",
+"officiel": "Collège Athéna",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-ambassade-2": {
+"nom": "Collège Ambassade 2",
+"officiel": "Collège Ambassade 2",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-andre-marie-ampere": {
+"nom": "Collège André Marie Ampère",
+"officiel": "Collège André Marie Ampère",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-ange-dominique-1": {
+"nom": "Collège Ange Dominique 1",
+"officiel": "Collège Ange Dominique 1",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-ange-dominique-2": {
+"nom": "Collège Ange Dominique 2",
+"officiel": "Collège Ange Dominique 2",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-colombe": {
+"nom": "Collège Colombe",
+"officiel": "Collège Colombe",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-le-pedagogue": {
+"nom": "Collège le Pédagogue",
+"officiel": "Collège le Pédagogue",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-moderne": {
+"nom": "Collège Moderne",
+"officiel": "Collège Moderne",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-moderne-2": {
+"nom": "Collège Moderne 2",
+"officiel": "Collège Moderne 2",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-noniama": {
+"nom": "Collège Noniama",
+"officiel": "Collège Noniama",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-notre-dame-des-lacs-1": {
+"nom": "Collège Notre-Dame des Lacs 1",
+"officiel": "Collège Notre-Dame des Lacs 1",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-prive-biko-excellence": {
+"nom": "Collège Privé Biko-Excellence",
+"officiel": "Collège Privé Biko-Excellence",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-prive-catholique-saint-louis": {
+"nom": "Collège Privé Catholique Saint-Louis",
+"officiel": "Collège Privé Catholique Saint-Louis",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-prive-fanny-aissata": {
+"nom": "Collège Privé Fanny Aïssata",
+"officiel": "Collège Privé Fanny Aïssata",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-prive-kiwi": {
+"nom": "Collège Privé Kiwi",
+"officiel": "Collège Privé Kiwi",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-prive-leonard-de-vinci": {
+"nom": "Collège Privé Léonard de Vinci",
+"officiel": "Collège Privé Léonard de Vinci",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"college-prive-richelieu": {
+"nom": "Collège Privé Richelieu",
+"officiel": "Collège Privé Richelieu",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"groupe-ecole-makora": {
+"nom": "Groupe École Makora",
+"officiel": "Groupe École Makora",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"groupe-scolaire-grace-tresor": {
+"nom": "Groupe Scolaire Grâce Trésor",
+"officiel": "Groupe Scolaire Grâce Trésor",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"groupe-scolaire-n-gokro": {
+"nom": "Groupe Scolaire N'Gokro",
+"officiel": "Groupe Scolaire N'Gokro",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"groupe-scolaire-notre-dame-de-lourdes": {
+"nom": "Groupe Scolaire Notre Dame de Lourdes",
+"officiel": "Groupe Scolaire Notre Dame de Lourdes",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"groupe-scolaire-santa-familia": {
+"nom": "Groupe Scolaire Santa Familia",
+"officiel": "Groupe Scolaire Santa Familia",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"groupe-scolaire-zaher": {
+"nom": "Groupe Scolaire Zaher",
+"officiel": "Groupe Scolaire Zaher",
+"dep": "college",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": false,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+}
+},
+"epp-affounvassou": {
+"nom": "EPP Affounvassou",
+"officiel": "EPP Affounvassou",
+"dep": "primaire",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 30
+},
+"epp-energie": {
+"nom": "EPP Energie",
+"officiel": "EPP Energie",
+"dep": "primaire",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 31
+},
+"epp-kokrenou-4": {
+"nom": "EPP Kokrénou 4",
+"officiel": "EPP Kokrénou 4",
+"dep": "primaire",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 32
+},
+"epp-nanan-1": {
+"nom": "EPP Nanan 1",
+"officiel": "EPP Nanan 1",
+"dep": "primaire",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 33
+},
+"epp-n-gattakro": {
+"nom": "EPP N'Gattakro",
+"officiel": "EPP N'Gattakro",
+"dep": "primaire",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 34
+},
+"epp-zaher": {
+"nom": "EPP Zaher",
+"officiel": "EPP Zaher",
+"dep": "primaire",
+"quartier": "",
+"eleves": null,
+"missionnaires": [],
+"suivi": true,
+"dir": {
+"nom": "",
+"classe": "",
+"contact": ""
+},
+"ordre": 35
+}
+},
+"mois": {
+"2026-10": {
+"date": "2026-11-01"
+},
+"2026-11": {
+"date": "2026-12-03"
+},
+"2026-12": {
+"date": "2026-12-17"
+}
+}
+}

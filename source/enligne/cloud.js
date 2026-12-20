@@ -120,9 +120,18 @@
       uMoi?.(); uMoi = ref.onSnapshot(x => { const v = x.data(); if (!x.metadata.fromCache && (!v || v.actif === false)) sortir(); else if (v && v.role !== me.role) location.reload(); }, () => {});
       if (me.role === 'responsable') { uTous?.(); uTous = fs.collection('membres').onSnapshot(s => { membres = s.docs.map(x => ({ ...x.data(), uid: x.id })); redraw(); }, () => {}); }
       if (me.mustChange) { veut = true; return premierMdp(); }
-      pret(); if (veut) entrer(); if (maj) toast('Application mise à jour.');
+      pret(); if (veut) entrer(); if (maj) toast('Application mise à jour.'); if (me.role === 'responsable') creerBase();
     } catch (e) { connu = true; veut = true; connexion('Connexion impossible pour le moment. Vérifiez le réseau, puis réessayez.'); }
   });
+
+  /* base vide : la liste des écoles (noms seulement) est créée toute seule à la première connexion du responsable */
+  async function creerBase() {
+    try {
+      if ((await fs.collection('ecoles').limit(1).get({ source: 'server' })).docs.length) return;
+      const o = await (await fetch('ecoles.json')).json(), b = fs.batch(); for (const c of ['ecoles', 'mois']) for (const [i, v] of Object.entries(o[c])) b.set(fs.doc(c + '/' + i), v, { merge: true });
+      await b.commit(); toast(`Base créée : ${Object.keys(o.ecoles).length} écoles.`);
+    } catch { /* hors ligne : on réessaiera à la prochaine ouverture */ }
+  }
 
   /* ---------- Données : même interface que la version Claude ---------- */
   /* écriture : on fusionne toujours, pour ne jamais effacer ce qu'un autre appareil a saisi ; hors ligne, Firebase garde et enverra plus tard */

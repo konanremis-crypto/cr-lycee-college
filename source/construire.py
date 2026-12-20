@@ -15,6 +15,6 @@ f('<script src="exports.js"></script>',''.join(f'<script src="https://www.gstati
 f('<script src="app.js"></script>','<script>'+js('app.js')+'</script>')
 P=R+'../';os.makedirs(P,exist_ok=True);import hashlib
 v=hashlib.sha256(h.encode()).hexdigest()[:12];f('/*VERSION*/',v);open(P+'index.html','w').write(h);open(P+'version.json','w').write(json.dumps({'version':v}))
-for x in('manifest.json','sw.js','README.md','icone-192.png','icone-512.png'):shutil.copy(R+'enligne/'+x,P)
+for x in('ecoles.json','manifest.json','sw.js','README.md','icone-192.png','icone-512.png'):shutil.copy(R+'enligne/'+x,P)
 open(P+'firestore.rules','w').write(open(R+'enligne/firestore.rules').read().replace('ADMIN_MAIL',mail));open(P+'.nojekyll','w').close()
 print(len(h))
