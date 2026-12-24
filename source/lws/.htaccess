@@ -1,0 +1,10 @@
+# CR Lycée-Collège : toujours la dernière version de la page, du service hors ligne et du numéro de version
+<FilesMatch "^(index\.html|sw\.js|version\.json|manifest\.json|maj\.php)$">
+  Header set Cache-Control "no-cache, no-store, must-revalidate"
+</FilesMatch>
+<FilesMatch "^\.maj\.">
+  Require all denied
+</FilesMatch>
+RewriteEngine On
+RewriteCond %{HTTPS} off
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
