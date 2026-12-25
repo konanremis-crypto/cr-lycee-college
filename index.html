@@ -145,7 +145,7 @@ body{background:radial-gradient(1000px 460px at 85% -120px,light-dark(#f3c34e1c,
 (function () {
   'use strict';
   const CFG = {"apiKey":"AIzaSyC0NTss7cao94U43W2-ubrXf9LUv0Ez64w","authDomain":"cr-lycee-college.firebaseapp.com","projectId":"cr-lycee-college","storageBucket":"cr-lycee-college.firebasestorage.app","messagingSenderId":"131940412155","appId":"1:131940412155:web:bde334ecf12817be2fde5e"};
-  const VERSION = 'fa3b040aff2b';
+  const VERSION = 'e4b00f4a22b6';
   const ADMIN = { mail: 'gbangbo.konan@hydragecinternational.com', nom: 'KONAN Gbangbo Rémis' };
   const ROLES = { lecteur: 'Lecteur : consulte seulement', missionnaire: 'Missionnaire : remplit les CR', responsable: 'Responsable : tout, y compris les utilisateurs' };
   const RC = { lecteur: 'Lecteur', missionnaire: 'Missionnaire', responsable: 'Responsable' };
@@ -535,7 +535,7 @@ const Exports = (() => {
       const ws = b.larg ? b.larg.map(x => Math.round(W * x / 100)) : b.tete.map((_, i) => i ? w : first), ts = n > 8 ? 16 : 20;
       return [new X.Table({ width: { size: ws.reduce((a, c) => a + c, 0), type: X.WidthType.DXA }, columnWidths: ws, rows: [
         new X.TableRow({ tableHeader: true, cantSplit: true, children: b.tete.map((h, i) => cell(h, ws[i], { gras: true, fond: 'EFEBDD', centre: i > 0, taille: ts })) }),
-        ...b.lignes.map((r, k) => new X.TableRow({ cantSplit: true, children: r.map((v, i) => cell(v, ws[i], { centre: i > 0 && !b.gauche, taille: ts, gras: b.total && k === b.lignes.length - 1 })) }))
+        ...b.lignes.map((r, k) => new X.TableRow({ cantSplit: true, children: r.map((v, i) => cell(v, ws[i], { centre: i > 0 && !b.gauche, taille: ts, gras: b.total && k >= b.lignes.length - (b.nt || 1) })) }))
       ] }), new X.Paragraph({ children: [new X.TextRun({ text: '', size: 8 })], spacing: { line: 120, lineRule: X.LineRuleType.EXACT } })];
     };
     const doc = new X.Document({
@@ -572,7 +572,7 @@ const Exports = (() => {
             startY: y, margin: { left: M, right: M, top: M, bottom: 14 }, head: [b.tete.map(txt)], body: b.lignes.map(r => r.map(txt)), theme: 'grid', rowPageBreak: 'avoid',
             styles: { font: 'helvetica', fontSize: n > 10 ? 7 : n > 7 ? 8 : 10, cellPadding: 1.5, halign: b.gauche ? 'left' : 'center', textColor: 20, lineColor: 150, lineWidth: .15, overflow: 'linebreak' },
             headStyles: { fillColor: [239, 235, 221], textColor: 20, fontStyle: 'bold' }, columnStyles: b.larg ? Object.fromEntries(b.larg.map((x, i) => [i, { cellWidth: (W - 2 * M) * x / 100 }])) : { 0: { halign: 'left', cellWidth: n > 7 ? 32 : 'auto' } },
-            didParseCell: c => { if (b.total && c.section === 'body' && c.row.index === b.lignes.length - 1) c.cell.styles.fontStyle = 'bold'; }
+            didParseCell: c => { if (b.total && c.section === 'body' && c.row.index >= b.lignes.length - (b.nt || 1)) c.cell.styles.fontStyle = 'bold'; }
           });
           y = doc.lastAutoTable.finalY + 4;
         }
@@ -605,7 +605,7 @@ const Exports = (() => {
             c.border = Object.fromEntries(['top', 'left', 'bottom', 'right'].map(s => [s, { style: 'thin', color: { argb: 'FFA9A7A0' } }]));
             c.alignment = { wrapText: true, vertical: 'middle', horizontal: j === 1 || (b.gauche && i) ? 'left' : 'center' };
             if (!i) { c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFEBDD' } }; }
-            else if (b.total && i === b.lignes.length) c.font = { bold: true };
+            else if (b.total && i > b.lignes.length - (b.nt || 1) && i <= b.lignes.length) c.font = { bold: true };
           });
         });
       }
@@ -1511,7 +1511,7 @@ function pagePres(q, a0, an, fil) {
 }
 function docPresB() {
   const d = presData(), tE = l => tbl(['École', 'Mercredi', 'Vendredi', 'Réunions notées'], l.map(x => [x.n, vs(r1(x.ens)), vs(r1(x.veil)), x.c || ''])), ep = d.ec.filter(x => !d.nonP(x)), lr = [...d.re].reverse().filter(p => totPr(p) != null);
-  return { fichier: 'presences_' + slug(d.q.x), parties: [{ nom: 'Présences', blocs: [{ t: 'titre', x: 'PRÉSENCES' }, { t: 'titre', x: d.q.x.toUpperCase() }, { t: 'h', x: 'Moyenne des présents par département' }, tbl(['Département', 'Mercredi (enseignement)', 'Vendredi (veillée)'], [...d.deps.map(([n, a, b]) => [n, vs(a), vs(b)]), ['Total', vs(d.T[0]), vs(d.T[1])]], { total: true }), { t: 'h', x: 'Mois par mois' }, tbl(['Mois', 'Réunions', 'Mercredi', 'Vendredi'], d.parM.map(x => [lm(x.m), x.n || '', vs(x.ens), vs(x.veil)])), ...(d.ec.some(d.nonP) ? [{ t: 'h', x: 'École par école' }, tE(d.ec.filter(d.nonP))] : []), ...(lr.length ? [{ t: 'h', x: 'Réunion par réunion' }, tbl(['Date', 'Réunion', 'Présents'], lr.map(p => [dcourte(p.date), TYR[p.type][0], totPr(p)]))] : []), ...(ep.length ? [{ t: 'h', x: 'Écoles primaires, à part' }, tE(ep)] : [])] }] };
+  return { fichier: 'presences_' + slug(d.q.x), parties: [{ nom: 'Présences', blocs: [{ t: 'titre', x: 'PRÉSENCES' }, { t: 'titre', x: d.q.x.toUpperCase() }, { t: 'h', x: 'Moyenne des présents par département' }, tbl(['Département', 'Mercredi (enseignement)', 'Vendredi (veillée)'], [...d.deps.map(([n, a, b]) => [n, vs(a), vs(b)]), ['Total', vs(d.T[0]), vs(d.T[1])]], { total: true }), { t: 'h', x: 'Mois par mois' }, tbl(['Mois', 'Réunions', 'Mercredi', 'Vendredi'], d.parM.map(x => [lm(x.m), x.n || '', vs(x.ens), vs(x.veil)])), ...(d.ec.some(d.nonP) ? [{ t: 'h', x: 'École par école' }, tE(d.ec.filter(d.nonP))] : []), ...(lr.length ? (my => [{ t: 'h', x: 'Réunion par réunion' }, tbl(['Date', 'Réunion', 'Présents'], [...lr.map(p => [dcourte(p.date), TYR[p.type][0], totPr(p)]), ...my], { total: true, nt: my.length })])(Object.entries(TYR).map(([k, t]) => { const v = lr.filter(p => p.type === k).map(totPr); return v.length ? [`Moyenne : ${t[1].toLowerCase()}`, `${t[0]} (${v.length} ${v.length > 1 ? 'réunions' : 'réunion'})`, vs(r1(mean(v)))] : null; }).filter(Boolean)) : []), ...(ep.length ? [{ t: 'h', x: 'Écoles primaires, à part' }, tE(ep)] : [])] }] };
 }
 /* nombre de jeûnes par missionnaire et par type */
 const parJ = l => { const m = new Map(); for (const [, a] of l) for (const x of a.lg || []) { const k = cleN(x.n), v = m.get(k) || { n: x.n, l: [], t: 0 }; v.l.push(x); v.t += x.nb; m.set(k, v); } return [...m.values()].sort((a, b) => b.t - a.t || a.n.localeCompare(b.n, 'fr')); };

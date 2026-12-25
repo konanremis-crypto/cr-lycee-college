@@ -31,7 +31,7 @@ const Exports = (() => {
       const ws = b.larg ? b.larg.map(x => Math.round(W * x / 100)) : b.tete.map((_, i) => i ? w : first), ts = n > 8 ? 16 : 20;
       return [new X.Table({ width: { size: ws.reduce((a, c) => a + c, 0), type: X.WidthType.DXA }, columnWidths: ws, rows: [
         new X.TableRow({ tableHeader: true, cantSplit: true, children: b.tete.map((h, i) => cell(h, ws[i], { gras: true, fond: 'EFEBDD', centre: i > 0, taille: ts })) }),
-        ...b.lignes.map((r, k) => new X.TableRow({ cantSplit: true, children: r.map((v, i) => cell(v, ws[i], { centre: i > 0 && !b.gauche, taille: ts, gras: b.total && k === b.lignes.length - 1 })) }))
+        ...b.lignes.map((r, k) => new X.TableRow({ cantSplit: true, children: r.map((v, i) => cell(v, ws[i], { centre: i > 0 && !b.gauche, taille: ts, gras: b.total && k >= b.lignes.length - (b.nt || 1) })) }))
       ] }), new X.Paragraph({ children: [new X.TextRun({ text: '', size: 8 })], spacing: { line: 120, lineRule: X.LineRuleType.EXACT } })];
     };
     const doc = new X.Document({
@@ -68,7 +68,7 @@ const Exports = (() => {
             startY: y, margin: { left: M, right: M, top: M, bottom: 14 }, head: [b.tete.map(txt)], body: b.lignes.map(r => r.map(txt)), theme: 'grid', rowPageBreak: 'avoid',
             styles: { font: 'helvetica', fontSize: n > 10 ? 7 : n > 7 ? 8 : 10, cellPadding: 1.5, halign: b.gauche ? 'left' : 'center', textColor: 20, lineColor: 150, lineWidth: .15, overflow: 'linebreak' },
             headStyles: { fillColor: [239, 235, 221], textColor: 20, fontStyle: 'bold' }, columnStyles: b.larg ? Object.fromEntries(b.larg.map((x, i) => [i, { cellWidth: (W - 2 * M) * x / 100 }])) : { 0: { halign: 'left', cellWidth: n > 7 ? 32 : 'auto' } },
-            didParseCell: c => { if (b.total && c.section === 'body' && c.row.index === b.lignes.length - 1) c.cell.styles.fontStyle = 'bold'; }
+            didParseCell: c => { if (b.total && c.section === 'body' && c.row.index >= b.lignes.length - (b.nt || 1)) c.cell.styles.fontStyle = 'bold'; }
           });
           y = doc.lastAutoTable.finalY + 4;
         }
@@ -101,7 +101,7 @@ const Exports = (() => {
             c.border = Object.fromEntries(['top', 'left', 'bottom', 'right'].map(s => [s, { style: 'thin', color: { argb: 'FFA9A7A0' } }]));
             c.alignment = { wrapText: true, vertical: 'middle', horizontal: j === 1 || (b.gauche && i) ? 'left' : 'center' };
             if (!i) { c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFEBDD' } }; }
-            else if (b.total && i === b.lignes.length) c.font = { bold: true };
+            else if (b.total && i > b.lignes.length - (b.nt || 1) && i <= b.lignes.length) c.font = { bold: true };
           });
         });
       }
