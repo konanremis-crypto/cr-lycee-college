@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#081126);--bg2:light-dark(#f4f3f0,#14214a);--card:light-dark(#fff,#0f1a33);--ink:light-dark(#0b1c42,#e9eef9);--mut:light-dark(#55565c,#b9b8b3);--line:light-dark(#e2e1dd,#26355c);--navy:#0a1f4d;--red:light-dark(#b8322a,#ff8d80);--ok:light-dark(#1f7446,#62c088);--amb:light-dark(#8a5600,#f0b450);--act:#f3c34e;--onact:#0b2550;--lycee:#1a43b8;--college:#0b6e55;--centre:#7d45c9;--primaire:#3a3f4d;--ados:#b1471b;--autres:#97285f;--eglise:#6b4b16;--g-primaire:light-dark(#5d6270,#9a9ea9);--g-lycee:light-dark(#1a43b8,#2f66ee);--g-college:light-dark(#0d8a6a,#1a9e7c);--g-centre:light-dark(#b05fe0,#b77bf5);--g-reste:light-dark(#b9b7b1,#55647d)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#081126);--bg2:light-dark(#f4f3f0,#14214a);--card:light-dark(#fff,#0f1a33);--ink:light-dark(#0b1c42,#e9eef9);--mut:light-dark(#55565c,#b9b8b3);--line:light-dark(#e2e1dd,#26355c);--navy:#0a1f4d;--red:light-dark(#b8322a,#ff8d80);--ok:light-dark(#1f7446,#62c088);--amb:light-dark(#8a5600,#f0b450);--act:#f3c34e;--onact:#0b2550;--lycee:#1a43b8;--college:#0b6e55;--centre:#7d45c9;--primaire:#3a3f4d;--ados:#b1471b;--autres:#97285f;--g-primaire:light-dark(#5d6270,#9a9ea9);--g-lycee:light-dark(#1a43b8,#2f66ee);--g-college:light-dark(#0d8a6a,#1a9e7c);--g-centre:light-dark(#b05fe0,#b77bf5);--g-reste:light-dark(#b9b7b1,#55647d)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
@@ -20,9 +20,6 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}p{
 .btn:hover{border-color:var(--mut)}.btn.pri{background:var(--act);border-color:transparent;color:var(--onact)}.btn.dan{color:var(--red)}.btn:disabled{opacity:.5}
 .in{min-height:44px;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);width:100%}textarea.in{min-height:88px;resize:vertical}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-.acc:has(.egl) .glob{grid-column:span 4;width:100%;justify-self:stretch}.acc .egl b small{font-size:clamp(13px,2vh,16px)}
-fieldset.ame{border:1px solid var(--line);border-radius:14px;padding:10px 12px 12px;margin:0 0 12px;background:var(--bg2)}fieldset.ame legend{font-weight:800;padding:0 6px}
-@media(max-width:640px){.acc:has(.egl) .glob{grid-column:auto}.acc:has(.egl) .tile:not(.glob){min-height:calc((100svh - 250px)/8.6)}}
 </style>
 </head>
 <body>
