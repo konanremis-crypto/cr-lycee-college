@@ -108,5 +108,5 @@ const Exports = (() => {
     }
     return new Blob([await wb.xlsx.writeBuffer()]);
   }
-  return { docx, pdf, xlsx };
+  return { docx, pdf, xlsx, load };
 })();
