@@ -1661,10 +1661,10 @@ const A = {
   async filfic(f) {
     try { const u = URL.createObjectURL(f), im = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = u; }), k = Math.min(1, 900 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
       c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
-      put('mois', 'fond_accueil', { img: c.toDataURL('image/jpeg', 0.75), le: new Date().toISOString(), par: moi(), ...REST }); toast('Image mise en filigrane sur l’écran d’accueil.'); }
+      put('mois', 'fond_accueil', { img: c.toDataURL('image/jpeg', 0.75), le: new Date().toISOString(), par: moi(), ...REST }); render(true); toast('Image mise en filigrane sur l’écran d’accueil.'); }
     catch { toast('Cette image n’a pas pu être lue.'); }
   },
-  filnon() { put('mois', 'fond_accueil', jeter()); toast('Image retirée de l’accueil.'); },
+  filnon() { put('mois', 'fond_accueil', jeter()); render(true); toast('Image retirée de l’accueil.'); },
   async recfic(f) { toast('Lecture du fichier…'); try { REC_IMP = await lireRec(f); open('rec', { sh: REC_IMP.i, m: REC_IMP.mois, map: {} }); } catch { REC_IMP = null; toast('Ce fichier ne contient pas de liste d’élèves lisible (colonnes Nom, École et Assemblée).'); } },
   menu() { $('shell').parentNode.classList.toggle('open'); }, retry() { flushAll(); if (!Object.keys(pend).length) toast('Saisies gardées.'); },
   step(d) { S.m = addM(S.m, +d.n); subscribe(); render(true); }, per(d) { if (S.per === 'choix') S.mc = moisChoix().map(m => addM(m, 12 * +d.n)); S.m = addM(S.m, +d.n * { mois: 1, trim: 1, an: 12, choix: 12 }[S.per]); if (S.per === 'trim') { const t = triX(addM(S.m, -d.n)); while (triX(S.m) === t) S.m = addM(S.m, +d.n); } subscribe(); render(true); },
