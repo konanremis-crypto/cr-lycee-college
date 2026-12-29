@@ -324,7 +324,8 @@ const rowS = (e, m) => { const x = ecole(e), s = statut(e, m), n = etapes(e, m).
 const V = {
   accueil() {
     const t = (h, n, i, c, x = '', s = '') => `<a class="tile ${x}" style="--c:${c}" href="#${h}">${i}<b>${n}${s ? `<small>${s}</small>` : ''}</b></a>`;
-    return `<div class="vh"><h1>Choisissez un groupe</h1></div>${blocB()}${window.CR_EXT ? CR_EXT.accueil?.(icoPhoto) || '' : `<a class="btn pri gros phb" href="#photo">${icoPhoto}Saisir un CR à partir d’une photo</a>`}<div class="tiles home acc">${Object.entries(DEP).map(([k, n]) => t(k, n[0], ICO[k], `var(--${k})`)).join('')}${t('ados', ADO[0], '<svg viewBox="0 0 48 48"><circle cx="24" cy="15" r="7"/><path d="M11 41c0-9 5-14 13-14s13 5 13 14"/><circle cx="8" cy="21" r="4"/><circle cx="40" cy="21" r="4"/><path d="M2 37c0-5 2-8 6-8M46 37c0-5-2-8-6-8"/></svg>', 'var(--ados)', '', ADO[1])}${t('autres', AUT, icoPri, 'var(--autres)')}${t('global', 'CR global', '<svg viewBox="0 0 48 48"><path d="M6 42h36M11 42V26h7v16M21 42V14h7v28M31 42V20h7v22"/></svg>', 'var(--navy)', 'glob')}</div>`;
+    const fi = D.mois.fond_accueil, fond = fi?.img && !fi.supprime ? fi.img : '';
+    return `<div class="accw">${fond ? `<div class="filig" aria-hidden="true" style="background-image:url('${E(fond)}')"></div>` : ''}<div class="vh"><h1>Choisissez un groupe</h1></div>${blocB()}${window.CR_EXT ? CR_EXT.accueil?.(icoPhoto) || '' : `<a class="btn pri gros phb" href="#photo">${icoPhoto}Saisir un CR à partir d’une photo</a>`}<div class="tiles home acc">${Object.entries(DEP).map(([k, n]) => t(k, n[0], ICO[k], `var(--${k})`)).join('')}${t('ados', ADO[0], '<svg viewBox="0 0 48 48"><circle cx="24" cy="15" r="7"/><path d="M11 41c0-9 5-14 13-14s13 5 13 14"/><circle cx="8" cy="21" r="4"/><circle cx="40" cy="21" r="4"/><path d="M2 37c0-5 2-8 6-8M46 37c0-5-2-8-6-8"/></svg>', 'var(--ados)', '', ADO[1])}${t('autres', AUT, icoPri, 'var(--autres)')}${t('global', 'CR global', '<svg viewBox="0 0 48 48"><path d="M6 42h36M11 42V26h7v16M21 42V14h7v28M31 42V20h7v22"/></svg>', 'var(--navy)', 'glob')}</div>${admin() ? `<p class="filc"><label class="lien">${fond ? 'Changer l’image en filigrane' : 'Mettre une image en filigrane'}<input type="file" id="fil-f" accept="image/*" style="position:absolute;opacity:0;width:1px;height:1px"></label>${fond ? ` · ${btn('filnon', 'Retirer l’image', '', 'lien')}` : ''}</p>` : ''}</div>`;
   },
   /* un département : deux entrées, les saisies d'un côté, les bilans en chiffres de l'autre */
   dep(k) {
@@ -1636,6 +1637,13 @@ const A = {
       const bin = atob(b), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); await dl.save({ filename: fi.nom, data: new Blob([u], { type: fi.mime }) }); }
     catch (e) { toast(e?.code === 'declined' ? 'Téléchargement annulé.' : 'Fichier pas encore disponible : il est en train d’être rangé dans Drive. Réessayez dans quelques minutes.'); }
   },
+  async filfic(f) {
+    try { const u = URL.createObjectURL(f), im = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = u; }), k = Math.min(1, 900 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      put('mois', 'fond_accueil', { img: c.toDataURL('image/jpeg', 0.75), le: new Date().toISOString(), par: moi(), ...REST }); toast('Image mise en filigrane sur l’écran d’accueil.'); }
+    catch { toast('Cette image n’a pas pu être lue.'); }
+  },
+  filnon() { put('mois', 'fond_accueil', jeter()); toast('Image retirée de l’accueil.'); },
   async recfic(f) { toast('Lecture du fichier…'); try { REC_IMP = await lireRec(f); open('rec', { sh: REC_IMP.i, m: REC_IMP.mois, map: {} }); } catch { REC_IMP = null; toast('Ce fichier ne contient pas de liste d’élèves lisible (colonnes Nom, École et Assemblée).'); } },
   menu() { $('shell').parentNode.classList.toggle('open'); }, retry() { flushAll(); if (!Object.keys(pend).length) toast('Saisies gardées.'); },
   step(d) { S.m = addM(S.m, +d.n); subscribe(); render(true); }, per(d) { if (S.per === 'choix') S.mc = moisChoix().map(m => addM(m, 12 * +d.n)); S.m = addM(S.m, +d.n * { mois: 1, trim: 1, an: 12, choix: 12 }[S.per]); if (S.per === 'trim') { const t = triX(addM(S.m, -d.n)); while (triX(S.m) === t) S.m = addM(S.m, +d.n); } subscribe(); render(true); },
@@ -1933,6 +1941,7 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', async ev => {
   const w = ev.target; if (w.dataset.rt) return rtEcrit(w, true); if (w.id === 'rt-q' && w.value) { S.rd = w.value; S.rf = addM(w.value, 2); return render(true); } if (w.id === 'rt-d' || w.id === 'rt-f') { const [a, b] = rtPer(); S.rd = w.id === 'rt-d' ? w.value : a; S.rf = w.id === 'rt-f' ? w.value : b; return render(true); }
+  if (w.id === 'fil-f' && w.files?.[0]) { const f = w.files[0]; w.value = ''; return A.filfic(f); }
   if (w.id === 'rec-f' && w.files?.[0]) { const f = w.files[0]; w.value = ''; return A.recfic(f); }
   if (ev.target.id === 'ph-f') return ajoutePh([...ev.target.files].filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name)));
   if (ev.target.dataset.ph === 'texte') return render(true);
