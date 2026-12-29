@@ -1078,7 +1078,7 @@ const duoT = (k, u) => `<div class="tiles home duo" style="--c:${u.c}"><a class=
 V.autres = () => {
   const fil = (t, x) => `<p class="fil"><a href="#${x}">‹ ${t}</a></p>`, tl = (i, x) => `<a class="tile" style="--c:${x.c}" href="#autres-${i}">${x.i}<b>${x.t}</b><span>${x.s}</span></a>`; let k = S.au, u = AU[k];
   if (u?.grp && !S.sub) { k = 'missions'; u = null; }
-  if (k === 'missions') return fil(AUT, 'autres') + `<div class="vh"><h1>${MISS.t}</h1></div>` + ['marches', 'crs'].map(i => `<section class="sec"><h2>${AU[i].t}</h2>${duoT(i, AU[i])}</section>`).join('');
+  if (k === 'missions') return fil(AUT, 'autres') + `<div class="vh"><h1>${MISS.t}</h1></div>` + ['marches', 'crs'].map(i => `<section class="sec"><h2 class="rubh" style="--c:${AU[i].c}">${AU[i].t}</h2>${duoT(i, AU[i]).replace('home duo', 'home duo mini')}</section>`).join('');
   if (!u) return fil('Accueil', 'accueil') + `<div class="vh"><h1>${AUT}</h1></div><div class="tiles home trio" style="--c:var(--autres)">${Object.entries(AU).filter(([, x]) => !x.grp).map(([i, x]) => tl(i, x)).join('')}${tl('missions', MISS)}</div>`;
   const F = u.grp ? fil(MISS.t, 'autres-missions') : fil(u.t, 'autres-' + k);
   if (k === 'crs') return pageCrs(F);
