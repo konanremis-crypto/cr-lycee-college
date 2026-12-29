@@ -1013,7 +1013,7 @@ const crsParM = R => { const o = new Map(); for (const [m, l] of R) for (const [
 const crH = m => `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}`;
 const crDur = v => { const m = /(\d+)\s*h\s*(\d*)/i.exec(String(v ?? '')); return m ? +m[1] * 60 + (+m[2] || 0) : /^\s*0+\s*$/.test(String(v ?? '')) ? 0 : null; };
 const crNum = v => { const m = /\d+(?:[.,]\d+)?/.exec(String(v ?? '')); return m ? +m[0].replace(',', '.') : null; };
-const crRS = v => { v = String(v ?? ''); if (!v.trim()) return null; let j = 0, h = 0; for (const m of v.matchAll(/(\d+)\s*(?:jo|jf|j\b|jours?)/gi)) j += +m[1]; for (const m of v.matchAll(/(\d+)\s*h\s*(\d*)/gi)) h += +m[1] * 60 + (+m[2] || 0); return { j, h }; };
+const crRS = v => { v = String(v ?? ''); if (!v.trim()) return null; let j = 0, h = 0; for (const m of v.matchAll(/(\d+)\s*(?:jo|jf|j\b|jours?)/gi)) j += +m[1]; for (const m of v.matchAll(/(?:(\d+)\s*fois\s*)?(\d+)\s*h\s*(\d*)/gi)) h += (+m[1] || 1) * (+m[2] * 60 + (+m[3] || 0)); return { j, h }; };
 const crJe = v => { v = String(v ?? ''); if (!v.trim()) return null; const o = {}; for (const m of v.matchAll(/(\d+)\s*(JC|JP)/gi)) o[m[2].toUpperCase()] = (o[m[2].toUpperCase()] || 0) + +m[1]; return o; };
 function crsTot(l) {
   const col = i => l.map(r => r[i]).filter(v => String(v ?? '').trim() !== ''), r1t = x => String(r1(x)).replace('.', ',');
