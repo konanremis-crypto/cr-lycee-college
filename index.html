@@ -25,7 +25,7 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}p{
 <body>
 <style>
 .splash{position:fixed;inset:0;z-index:50;background:#0a2a5c;color:#fff;overflow:auto;display:grid;grid-template-columns:auto minmax(280px,1fr);align-items:center;transition:opacity .4s}
-.splash.out{opacity:0;pointer-events:none}.splash[hidden]{display:none}
+.spfil{grid-column:2;grid-row:1;align-self:stretch;min-height:100vh;min-height:100svh;background:center/contain no-repeat;opacity:.17;pointer-events:none}.splash>img{grid-column:1;grid-row:1}.spi{grid-column:2;grid-row:1;position:relative;z-index:1}@media(max-width:760px),(orientation:portrait){.spfil{position:fixed;inset:0;min-height:0;z-index:-1}}.splash.out{opacity:0;pointer-events:none}.splash[hidden]{display:none}
 .splash img{display:block;height:100vh;height:100svh;width:auto;max-width:62vw;object-fit:cover}
 .spi{padding:24px clamp(20px,5vw,80px)}.spi h1{font-size:clamp(28px,3.7vw,64px);font-weight:800;line-height:1.04;white-space:nowrap}
 .spi p{font-size:20px;color:#f1f0ec;margin:14px 0 28px;max-width:24em}
@@ -146,7 +146,7 @@ body{background:radial-gradient(1000px 460px at 85% -120px,light-dark(#f3c34e1c,
 (function () {
   'use strict';
   const CFG = {"apiKey":"AIzaSyC0NTss7cao94U43W2-ubrXf9LUv0Ez64w","authDomain":"cr-lycee-college.firebaseapp.com","projectId":"cr-lycee-college","storageBucket":"cr-lycee-college.firebasestorage.app","messagingSenderId":"131940412155","appId":"1:131940412155:web:bde334ecf12817be2fde5e"};
-  const VERSION = '3b777cee5aac';
+  const VERSION = 'dbbd315acc73';
   const ADMIN = { mail: 'gbangbo.konan@hydragecinternational.com', nom: 'KONAN Gbangbo Rémis' };
   const ROLES = { lecteur: 'Lecteur : consulte seulement', missionnaire: 'Missionnaire : remplit les CR', responsable: 'Responsable : tout, y compris les utilisateurs' };
   const RC = { lecteur: 'Lecteur', missionnaire: 'Missionnaire', responsable: 'Responsable' };
@@ -2624,7 +2624,16 @@ addEventListener('focusout', () => setTimeout(() => stale && render(), 300));
 addEventListener('pagehide', flushAll); document.addEventListener('visibilitychange', () => document.hidden && flushAll());
 
 /* ---------- Affichage ---------- */
+/* l'image en filigrane est gardée sur l'appareil pour paraître aussi sur l'écran d'entrée, avant la connexion */
+function splFil() {
+  let u = ''; try { const fi = D?.mois?.fond_accueil; if (fi) { if (fi.img && !fi.supprime) localStorage.setItem('cr_filig', fi.img); else localStorage.removeItem('cr_filig'); } u = localStorage.getItem('cr_filig') || ''; } catch (e) { }
+  const sp = $('splash'); if (!sp) return; let f = sp.querySelector('.spfil');
+  if (!u) { f?.remove(); return; }
+  if (!f) { f = document.createElement('div'); f.className = 'spfil'; f.setAttribute('aria-hidden', 'true'); sp.prepend(f); }
+  if (f.dataset.u !== String(u.length)) { f.style.backgroundImage = `url('${u}')`; f.dataset.u = String(u.length); }
+}
 function render(force) {
+  splFil();
   const a = document.activeElement; if (!force && (down || ($('app').contains(a) && a.matches('input,textarea,select')))) { stale = true; return; } stale = false;
   $('mlab2').textContent = S.v === 'accueil' ? '' : lm(S.m); sync();
   const cur = S.v === 'fiche' ? ecole(S.e).dep : S.v, l = (h, t, c, n) => `<a href="#${h}" ${cur === h ? 'aria-current="page"' : ''}><i ${c ? `style="background:${{ lycee: '#4c6fe0', college: '#1a9e7c', centre: '#b77bf5', primaire: '#c9c7c1', ados: '#ea8a4c', autres: '#e0679a' }[h]}"` : ''}></i>${t}${n || ''}</a>`;
@@ -2664,7 +2673,7 @@ function subscribe() {
 async function start(st) {
   if (st?.S) S = { ...S, ...st.S }; S = { ...S, ...window.CR_EXT?.reprise?.() }; try { const z = localStorage.getItem('cr-an'); if (z) S.an = z; } catch { /* stockage fermé */ }
   if (!window.CR_EXT && window.claude?.use) { const n = document.createElement('p'); n.className = 'note essai'; n.innerHTML = '<b>Version d’essai dans Claude.</b> Ce qui est saisi ici ne va pas dans l’application en ligne. <a href="https://konanremis-crypto.github.io/cr-lycee-college/" target="_blank" rel="noopener">Ouvrir l’application en ligne</a>'; $('app').before(n); }
-  $('splash').hidden = !!S.in; $('enter').onclick = () => { S.in = true; $('splash').classList.add('out'); setTimeout(() => $('splash').hidden = true, 420); };
+  splFil(); $('splash').hidden = !!S.in; $('enter').onclick = () => { S.in = true; $('splash').classList.add('out'); setTimeout(() => $('splash').hidden = true, 420); };
   addEventListener('hashchange', route); route(); if (S.modal) showModal();
   const t = setTimeout(() => { if (!isReady()) { msg = 'Les données ne répondent pas encore. Vérifiez votre connexion ; l’affichage se fera dès qu’elles arrivent.'; render(true); } }, 10000);
   const C = window.claude; if (C?.use) { C.use('downloads').then(x => dl = x); db = await C.use('db'); }

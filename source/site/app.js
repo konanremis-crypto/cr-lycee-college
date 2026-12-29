@@ -2004,7 +2004,16 @@ addEventListener('focusout', () => setTimeout(() => stale && render(), 300));
 addEventListener('pagehide', flushAll); document.addEventListener('visibilitychange', () => document.hidden && flushAll());
 
 /* ---------- Affichage ---------- */
+/* l'image en filigrane est gardée sur l'appareil pour paraître aussi sur l'écran d'entrée, avant la connexion */
+function splFil() {
+  let u = ''; try { const fi = D?.mois?.fond_accueil; if (fi) { if (fi.img && !fi.supprime) localStorage.setItem('cr_filig', fi.img); else localStorage.removeItem('cr_filig'); } u = localStorage.getItem('cr_filig') || ''; } catch (e) { }
+  const sp = $('splash'); if (!sp) return; let f = sp.querySelector('.spfil');
+  if (!u) { f?.remove(); return; }
+  if (!f) { f = document.createElement('div'); f.className = 'spfil'; f.setAttribute('aria-hidden', 'true'); sp.prepend(f); }
+  if (f.dataset.u !== String(u.length)) { f.style.backgroundImage = `url('${u}')`; f.dataset.u = String(u.length); }
+}
 function render(force) {
+  splFil();
   const a = document.activeElement; if (!force && (down || ($('app').contains(a) && a.matches('input,textarea,select')))) { stale = true; return; } stale = false;
   $('mlab2').textContent = S.v === 'accueil' ? '' : lm(S.m); sync();
   const cur = S.v === 'fiche' ? ecole(S.e).dep : S.v, l = (h, t, c, n) => `<a href="#${h}" ${cur === h ? 'aria-current="page"' : ''}><i ${c ? `style="background:${{ lycee: '#4c6fe0', college: '#1a9e7c', centre: '#b77bf5', primaire: '#c9c7c1', ados: '#ea8a4c', autres: '#e0679a' }[h]}"` : ''}></i>${t}${n || ''}</a>`;
@@ -2044,7 +2053,7 @@ function subscribe() {
 async function start(st) {
   if (st?.S) S = { ...S, ...st.S }; S = { ...S, ...window.CR_EXT?.reprise?.() }; try { const z = localStorage.getItem('cr-an'); if (z) S.an = z; } catch { /* stockage fermé */ }
   if (!window.CR_EXT && window.claude?.use) { const n = document.createElement('p'); n.className = 'note essai'; n.innerHTML = '<b>Version d’essai dans Claude.</b> Ce qui est saisi ici ne va pas dans l’application en ligne. <a href="https://konanremis-crypto.github.io/cr-lycee-college/" target="_blank" rel="noopener">Ouvrir l’application en ligne</a>'; $('app').before(n); }
-  $('splash').hidden = !!S.in; $('enter').onclick = () => { S.in = true; $('splash').classList.add('out'); setTimeout(() => $('splash').hidden = true, 420); };
+  splFil(); $('splash').hidden = !!S.in; $('enter').onclick = () => { S.in = true; $('splash').classList.add('out'); setTimeout(() => $('splash').hidden = true, 420); };
   addEventListener('hashchange', route); route(); if (S.modal) showModal();
   const t = setTimeout(() => { if (!isReady()) { msg = 'Les données ne répondent pas encore. Vérifiez votre connexion ; l’affichage se fera dès qu’elles arrivent.'; render(true); } }, 10000);
   const C = window.claude; if (C?.use) { C.use('downloads').then(x => dl = x); db = await C.use('db'); }

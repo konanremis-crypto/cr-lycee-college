@@ -26,7 +26,7 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}p{
 <body>
 <style>
 .splash{position:fixed;inset:0;z-index:50;background:#0a2a5c;color:#fff;overflow:auto;display:grid;grid-template-columns:auto minmax(280px,1fr);align-items:center;transition:opacity .4s}
-.splash.out{opacity:0;pointer-events:none}.splash[hidden]{display:none}
+.spfil{grid-column:2;grid-row:1;align-self:stretch;min-height:100vh;min-height:100svh;background:center/contain no-repeat;opacity:.17;pointer-events:none}.splash>img{grid-column:1;grid-row:1}.spi{grid-column:2;grid-row:1;position:relative;z-index:1}@media(max-width:760px),(orientation:portrait){.spfil{position:fixed;inset:0;min-height:0;z-index:-1}}.splash.out{opacity:0;pointer-events:none}.splash[hidden]{display:none}
 .splash img{display:block;height:100vh;height:100svh;width:auto;max-width:62vw;object-fit:cover}
 .spi{padding:24px clamp(20px,5vw,80px)}.spi h1{font-size:clamp(28px,3.7vw,64px);font-weight:800;line-height:1.04;white-space:nowrap}
 .spi p{font-size:20px;color:#f1f0ec;margin:14px 0 28px;max-width:24em}
