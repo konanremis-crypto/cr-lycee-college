@@ -1040,7 +1040,10 @@ function crsTot(l, tl = perA().p === 'an' ? 'Total de l’année' : 'Total de la
   /* moyenne journalière : total divisé par le nombre de jours des mois remplis */
   const nj = sum(l.filter(r => r.m && r.slice(1).some(v => String(v ?? '').trim() !== '')).map(r => new Date(+r.m.slice(0, 4), +r.m.slice(5), 0).getDate())), J = ['Moyenne journalière'];
   if (nj) { for (const i of [1, 2, 3]) { const v = col(i).map(crNum).filter(x => x != null); J.push(i === 2 || !v.length ? '' : String(Math.round(sum(v) / nj * 100) / 100).replace('.', ',')); } for (const i of [4, 5]) { const v = col(i).map(crDur).filter(x => x != null); J.push(v.length ? crH(Math.round(sum(v) / nj)) : ''); } J.push('', ''); }
-  return nj && J.slice(1).some(v => v) ? [T, M, J] : [T, M];
+  if (!nj || !J.slice(1).some(v => v)) return [T, M];
+  /* temps moyen de prière par jour : (PS + PG) divisé par le nombre de jours */
+  const pr = [4, 5].flatMap(i => col(i).map(crDur).filter(x => x != null));
+  return pr.length ? [T, M, J, ['Prière par jour (PS + PG)', '', '', '', crH(Math.round(sum(pr) / nj)), '', '', '']] : [T, M, J];
 }
 /* bilan annuel : nombre de fois où chaque missionnaire a lu toute la Bible (texte libre, commentaires permis) */
 const bibK = () => SCO() ? 's' + annee(S.m) : String(anC()), bibAn = k => k[0] === 's' ? `année ${k.slice(1)}-${+k.slice(1) + 1}` : `année ${k}`;
