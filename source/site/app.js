@@ -1287,6 +1287,7 @@ function rtCalc() {
     for (const k of RTS) if (s[k] != null) o[k] = (o[k] ?? 0) - (c[k] ?? 0) + s[k];
     if (s.mpP != null) o.mpP = Math.max(o.mpP ?? 0, s.mpP);
     for (const m of qm) for (const [k] of RTA) if (s[k + m] != null) o[k + m] = s[k + m];
+    for (const [k, y] of Object.entries(x.cr || {})) { if (!y?.livres || y.retire) continue; const q = Object.keys(o.cr || {}).find(i => cleN(o.cr[i].n) === cleN(y.n || k)) || k, w = (o.cr ||= {})[q] ||= { n: y.n || k, mo: {} }; w.livres = livU(w.livres, y.livres); }
     if (x.tem) o.tem = [...o.tem, ...String(x.tem).split(/\n\s*\n/).map(t => t.trim()).filter(Boolean).map(t => `${rtNom(q, addM(q, 2))} : ${t}`)];
   }
   /* effectifs de fin de période : le dernier trimestre rempli, si les CR des écoles n'en donnent pas */
@@ -1334,7 +1335,7 @@ const RTA = [['adA', 'adultes', 'Adultes présents'], ['adD', 'ados', 'Ados pré
 const rtV = (k, a) => rtDoc().v?.[k] ?? a?.[k] ?? null, rtF = (v, t) => v == null ? '' : t === 't' ? duree(v) : t === 'f' ? argent(v) : aff(v);
 /* une personne : ce qui est écrit à la main complète ce que donnent les CR mensuels */
 /* livres lus : ceux des CR mensuels et ceux écrits dans le rapport, sans doublon */
-const livU = (...x) => { const vu = new Set(); return x.flatMap(t => String(t || '').split('\n')).map(l => l.trim()).filter(l => { const c = norm(l.split(';')[0]); if (!c || vu.has(c)) return false; vu.add(c); return true; }).join('\n'); };
+const livU = (base, ...x) => { const L = String(base || '').split('\n').map(l => l.trim()).filter(l => norm(l)), vu = new Set(L.map(l => norm(l.split(';')[0]))); for (const l of x.flatMap(t => String(t || '').split('\n')).map(l => l.trim())) { const c = norm(l.split(';')[0]); if (c && !vu.has(c)) { vu.add(c); L.push(l); } } return L.join('\n'); };
 const rtCR = a => { const z = rtDoc().cr || {}; return [...new Set([...Object.keys(a?.cr || {}), ...Object.keys(z)])].filter(k => !z[k]?.retire).map(k => ({ k, n: z[k]?.n ?? a?.cr?.[k]?.n ?? '', o: z[k]?.o ?? 50, livres: livU(a?.cr?.[k]?.livres, z[k]?.livres), v: (m, c) => z[k]?.mo?.[m]?.[c] ?? a?.cr?.[k]?.mo?.[m]?.[c] ?? '' })).sort((x, y) => rangM(x.n) - rangM(y.n) || x.o - y.o || x.n.localeCompare(y.n, 'fr')); };
 const rtInfo = (k, a, t) => { const v = rtDoc().v?.[k], c = a?.[k]; return c == null ? '' : v == null ? 'Calculé par l’application' : v === c ? '' : `L’application compte ${rtF(c, t)}`; };
 V.rapport = () => {
