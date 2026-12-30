@@ -1999,6 +1999,7 @@ const bas = appliquer(d.e, S.m, r); toast(bas.length ? `CR rempli. ${bas.length}
     if (doc && lx) { const b = doc.parties[0].blocs, k = b.findLastIndex((z, i) => z.t === 'titre' && i < 4); b.splice(k + 1, 0, { t: 'p', x: em === 'oeuvre' ? `Écoles avec œuvre de conquête seulement (${lx.length}).` : `${lx.length > 1 ? `Écoles choisies (${lx.length})` : 'École choisie'} : ${lx.map(e => ecole(e).nom).join(', ')}.` }); doc.fichier += em === 'oeuvre' ? '_avec-oeuvre' : lx.length === 1 ? '_' + slug(ecole(lx[0]).nom) : `_${lx.length}-ecoles`; }
     if (doc && fm) { const b = doc.parties[0].blocs, k = b.findLastIndex((z, i) => z.t === 'titre' && i < 4) + (lx ? 2 : 1); b.splice(k, 0, { t: 'p', x: mmx === 'aucun' ? 'Sans les CR spirituels.' : `CR spirituels de : ${lM.filter(n => fm.n.has(cleN(n))).join(', ') || 'aucun missionnaire'}${fm.dir ? ', et des dirigeants des écoles' : ''}.` }); if (mmx === 'aucun') doc.fichier += '_sans-CR-spirituels'; }
     if (!doc) return st('Données en cours de chargement. Réessayez dans un instant.');
+    if (!/^LCCP[_-]/i.test(doc.fichier)) doc.fichier = 'LCCP_' + doc.fichier;
     if (d.f === 'voir') { apercuF(doc); st(''); return; }
     if (!dl) return st('Le téléchargement n’est pas disponible ici. Ouvrez l’application dans claude.ai.');
     document.querySelectorAll('.fmt button').forEach(b => b.disabled = true); st('Préparation du fichier…');
