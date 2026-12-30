@@ -1333,7 +1333,9 @@ const rtEcT = a => { const r = rtEcE(a); return { lignes: r.map(x => x.grp ? [x.
 const RTA = [['adA', 'adultes', 'Adultes présents'], ['adD', 'ados', 'Ados présents'], ['adG', 'agneaux', 'Agneaux présents'], ['adP', 'priere', 'Temps de prière investi', 't'], ['adF', 'depenses', 'Dépenses', 'f']];
 const rtV = (k, a) => rtDoc().v?.[k] ?? a?.[k] ?? null, rtF = (v, t) => v == null ? '' : t === 't' ? duree(v) : t === 'f' ? argent(v) : aff(v);
 /* une personne : ce qui est écrit à la main complète ce que donnent les CR mensuels */
-const rtCR = a => { const z = rtDoc().cr || {}; return [...new Set([...Object.keys(a?.cr || {}), ...Object.keys(z)])].filter(k => !z[k]?.retire).map(k => ({ k, n: z[k]?.n ?? a?.cr?.[k]?.n ?? '', o: z[k]?.o ?? 50, livres: z[k]?.livres || a?.cr?.[k]?.livres || '', v: (m, c) => z[k]?.mo?.[m]?.[c] ?? a?.cr?.[k]?.mo?.[m]?.[c] ?? '' })).sort((x, y) => rangM(x.n) - rangM(y.n) || x.o - y.o || x.n.localeCompare(y.n, 'fr')); };
+/* livres lus : ceux des CR mensuels et ceux écrits dans le rapport, sans doublon */
+const livU = (...x) => { const vu = new Set(); return x.flatMap(t => String(t || '').split('\n')).map(l => l.trim()).filter(l => { const c = norm(l.split(';')[0]); if (!c || vu.has(c)) return false; vu.add(c); return true; }).join('\n'); };
+const rtCR = a => { const z = rtDoc().cr || {}; return [...new Set([...Object.keys(a?.cr || {}), ...Object.keys(z)])].filter(k => !z[k]?.retire).map(k => ({ k, n: z[k]?.n ?? a?.cr?.[k]?.n ?? '', o: z[k]?.o ?? 50, livres: livU(a?.cr?.[k]?.livres, z[k]?.livres), v: (m, c) => z[k]?.mo?.[m]?.[c] ?? a?.cr?.[k]?.mo?.[m]?.[c] ?? '' })).sort((x, y) => rangM(x.n) - rangM(y.n) || x.o - y.o || x.n.localeCompare(y.n, 'fr')); };
 const rtInfo = (k, a, t) => { const v = rtDoc().v?.[k], c = a?.[k]; return c == null ? '' : v == null ? 'Calculé par l’application' : v === c ? '' : `L’application compte ${rtF(c, t)}`; };
 V.rapport = () => {
   const [d, f] = rtPer(), ms = rtMois(), a = rtCalc(), z = rtDoc(), plage = S.rp === 'plage', anx = [...new Set(moisN().concat(NOWM).map(m => +m.slice(0, 4)))].sort((x, y) => y - x);
