@@ -156,7 +156,7 @@ body{background:radial-gradient(1000px 460px at 85% -120px,light-dark(#f3c34e1c,
 (function () {
   'use strict';
   const CFG = {"apiKey":"AIzaSyC0NTss7cao94U43W2-ubrXf9LUv0Ez64w","authDomain":"cr-lycee-college.firebaseapp.com","projectId":"cr-lycee-college","storageBucket":"cr-lycee-college.firebasestorage.app","messagingSenderId":"131940412155","appId":"1:131940412155:web:bde334ecf12817be2fde5e"};
-  const VERSION = 'c3778a48a0e0';
+  const VERSION = '62c7cc2fe8c4';
   const ADMIN = { mail: 'gbangbo.konan@hydragecinternational.com', nom: 'KONAN Gbangbo Rémis' };
   const ROLES = { lecteur: 'Lecteur : consulte seulement', missionnaire: 'Missionnaire : remplit les CR', responsable: 'Responsable : tout, y compris les utilisateurs' };
   const RC = { lecteur: 'Lecteur', missionnaire: 'Missionnaire', responsable: 'Responsable' };
@@ -899,6 +899,9 @@ function crRows(e, m) {
   return filtreM ? l.filter(c => okM(c.n)) : l;
 }
 const crRempli = (e, m) => crRows(e, m).some(c => CRK.some(k => (c.crm ? c : brutC(c))[k]));
+/* ordre des missionnaires : les trois premiers de la mission en tête (noms codés), puis les autres par ordre alphabétique */
+const hN = s => { let x = 5381; for (const c of s) x = ((x * 33) ^ c.charCodeAt(0)) >>> 0; return x.toString(36); }, TETE = ['37tksl', 'b6m8hk', '4794b4'], rangM = n => { const w = norm(n || '').split(' ').map(hN), i = TETE.findIndex(t => w.includes(t)); return i < 0 ? 9 : i; };
+const ordN = (a, b) => rangM(a) - rangM(b) || String(a || '').localeCompare(String(b || ''), 'fr');
 function missAll(ids, months, sansDir) {
   const out = [], dr = [], tous = new Set(Object.keys(D.ecoles).flatMap(i => miss(ecole(i)).map(cleN))), ici = new Set(ids.flatMap(i => miss(ecole(i)).map(cleN)));
   for (const m of months) {
@@ -906,7 +909,7 @@ function missAll(ids, months, sansDir) {
     for (const a of crmL(m)) { const k = cleN(a.n); if (k && CRK.some(x => a.v?.[x]) && (ici.has(k) || !tous.has(k))) seen[k] = avecJ({ n: a.n, ...a.v }, m); }
     for (const e of ids) for (const c of D.rapports[rid(e, m)]?.cr || []) { const k = cleN(c.n); if (k && CRK.some(x => c[x])) seen[k] ||= avecJ(c, m); }
     for (const x of jmL([m])) { const k = cleN(x.n); if (!seen[k] && (ici.has(k) || !tous.has(k))) seen[k] = avecJ({ n: x.n }, m); }
-    for (const c of Object.values(seen)) out.push([c.n, ...(months.length > 1 ? [lm(m)] : []), ...CRK.map(k => c[k] || '')]);
+    for (const c of Object.values(seen).sort((x, y) => ordN(x.n, y.n))) out.push([c.n, ...(months.length > 1 ? [lm(m)] : []), ...CRK.map(k => c[k] || '')]);
   }
   return [...out.filter(r => okM(r[0])), ...(sansDir || (filtreM && !filtreM.dir) ? [] : dr)];
 }
@@ -1327,7 +1330,7 @@ function ficheBlocs(e, m) {
     g('salle', 'Évangélisation en salle'), g('act', 'Autres actions (plein air, sorties massives…)'), g('fruit', 'Repentances, nouveaux intégrés, baptêmes'),
     { t: 'h', x: 'III. Les témoignages' }, { t: 'liste', x: (r.tem || []).filter(Boolean).length ? r.tem.filter(Boolean) : ['Aucun témoignage saisi'] },
     { t: 'h', x: 'IV. Plan de conquête du mois suivant' }, { t: 'liste', x: (r.plan || []).filter(Boolean).length ? r.plan.filter(Boolean) : ['Aucun plan saisi'] },
-    ...(filtreM && !filtreM.n.size ? [] : [{ t: 'h', x: 'V. CR spirituel des missionnaires' }, tbl(['Missionnaires', ...CRK], (crRows(e, m).length ? crRows(e, m) : [{}]).map(c => [c.n || '', ...CRK.map(k => c[k] || '')]))]),
+    ...(filtreM && !filtreM.n.size ? [] : [{ t: 'h', x: 'V. CR spirituel des missionnaires' }, tbl(['Missionnaires', ...CRK], (crRows(e, m).length ? [...crRows(e, m)].sort((x, y) => ordN(x.n, y.n)) : [{}]).map(c => [c.n || '', ...CRK.map(k => c[k] || '')]))]),
     ...(filtreM && !filtreM.dir ? [] : [{ t: 'h', x: 'VI. CR du dirigeant de l’école' }, tbl(['Dirigeant', ...CRK], [[x.dir?.nom || '', ...CRK.map(k => r.crd?.[k] || '')]]), ...(r.crd?.note ? [{ t: 'p', x: r.crd.note }] : [])]),
     ...(jr.length ? [{ t: 'h', x: 'Journal des actions' }, tbl(['Date', 'Action', 'Résultats'], jr.map(([, a]) => [a.mensuel ? 'Tout le mois' : a.date.split('-').reverse().join('/'), [TYPES[a.type]?.[0], nbTxt(a), a.titre, a.note].filter(Boolean).join('. '), (TYPES[a.type]?.[1] || []).filter(k => a.v?.[k] != null).map(k => `${LONG[k] || RUB.fruit[1][k] || RUB.jeune[1][k]} : ${a.v[k]}`).join(', ')]), { gauche: true })] : [])];
 }
@@ -1633,12 +1636,12 @@ const partM = x => ({ n: x.n.trim(), l: (x.l || '').trim(), t: hm(x.h, x.m), ...
 /* ---------- Comptes rendus spirituels des missionnaires : un CR par missionnaire et par mois ---------- */
 const tousE = () => Object.keys(D.ecoles).filter(i => !ecole(i).supprime);
 const crVal = (n, m) => { const a = crmDe(n, m); if (a) return { v: avecJ({ n, ...a.v }, m), ici: true }; for (const [i, r] of Object.entries(D.rapports)) if (r.mois === m) { const c = (r.cr || []).find(x => cleN(x.n) === cleN(n) && CRK.some(k => x[k])); if (c) return { v: avecJ(c, m), e: i.slice(8) }; } const j = avecJ({ n }, m); return { v: j.autoJ ? j : null }; };
-const unN = l => [...new Map(l.filter(n => n && n.trim()).map(n => [cleN(n), n.trim()])).values()].sort((a, b) => a.localeCompare(b, 'fr'));
+const unN = l => [...new Map(l.filter(n => n && n.trim()).map(n => [cleN(n), n.trim()])).values()].sort(ordN);
 const nomsM = (ids, ms) => unN([...ids.flatMap(e => miss(ecole(e))), ...ms.flatMap(m => [...crmL(m).filter(a => CRK.some(k => a.v?.[k])).map(a => a.n), ...ids.flatMap(e => (D.rapports[rid(e, m)]?.cr || []).filter(c => CRK.some(k => c[k])).map(c => c.n)), ...jmL([m]).map(x => x.n)])]);
 const crsListe = m => unN([...tousMiss(), ...crmL(m).map(a => a.n), ...Object.values(D.rapports).filter(r => r.mois === m).flatMap(r => (r.cr || []).filter(c => CRK.some(k => c[k])).map(c => c.n)), ...jmL([m]).map(x => x.n)]).map(n => ({ n, ...crVal(n, m) }));
 const crsMois = () => { const q = perA(); return moisAn().filter(m => m <= NOWM && m + '-01' <= q.f && finMois(m) >= q.d && (!q.ms || q.ms.includes(m))); };
 /* CR spirituels regroupés par missionnaire : une ligne par mois */
-const crsParM = R => { const o = new Map(); for (const [m, l] of R) for (const [n, ...v] of l) { const k = cleN(n), g = o.get(k) || { n, l: [] }; g.l.push([lm(m), ...v]); o.set(k, g); } return [...o.values()].sort((a, b) => a.n.localeCompare(b.n, 'fr')); };
+const crsParM = R => { const o = new Map(); for (const [m, l] of R) for (const [n, ...v] of l) { const k = cleN(n), g = o.get(k) || { n, l: [] }; g.l.push([lm(m), ...v]); o.set(k, g); } return [...o.values()].sort((a, b) => ordN(a.n, b.n)); };
 /* total de l'année et moyenne mensuelle d'un missionnaire ; l : lignes [mois, LB, LC, RDQD, PS, PG, RS, Jeûne] */
 const crH = m => `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}`;
 const crDur = v => { const m = /(\d+)\s*h\s*(\d*)/i.exec(String(v ?? '')); return m ? +m[1] * 60 + (+m[2] || 0) : /^\s*0+\s*$/.test(String(v ?? '')) ? 0 : null; };
@@ -1683,12 +1686,12 @@ function choixM(d) {
   return `<h3 style="margin:4px 0 8px">CR spirituels</h3><div class="seg pera trois3s" role="group" aria-label="CR spirituels du rapport">${[['tout', 'Tous les missionnaires'], ['choix', 'Choisir les missionnaires'], ...(d.k === 'crs' ? [] : [['aucun', 'Sans CR spirituel']])].map(([k, t]) => `<button type="button" data-a="xmm" data-v="${k}" aria-pressed="${mm === k}">${t}</button>`).join('')}</div>
     ${mm === 'choix' ? `<div class="ch" style="margin:10px 0 6px"><b>${n} ${n > 1 ? 'missionnaires choisis' : 'missionnaire choisi'} sur ${l.length}</b>${btn('xmtout', n === l.length ? 'Tout décocher' : 'Tout cocher')}</div><div class="ecx">${l.map(x => `<button type="button" data-a="xm" data-n="${E(x)}" aria-pressed="${c.has(cleN(x))}">${E(x)}</button>`).join('')}</div>${dir ? `<p class="mut sm" style="margin:8px 0 4px">Dirigeants (élèves)</p><div class="ecx"><button type="button" data-a="xmd" aria-pressed="${S.mdir !== false}">CR des dirigeants des écoles</button></div>` : ''}<div style="height:14px"></div>` : `<p class="mut sm" style="margin:8px 0 14px">${mm === 'aucun' ? 'Le rapport ne contiendra aucun CR spirituel.' : `Les CR spirituels des ${l.length} missionnaires${dir ? ' et des dirigeants' : ''}.`}</p>`}`;
 }
-const tousMiss = () => [...new Map(Object.keys(D.ecoles).filter(i => !ecole(i).supprime).flatMap(i => miss(ecole(i))).map(n => [norm(n), n.trim()])).values()].sort((a, b) => a.localeCompare(b, 'fr'));
+const tousMiss = () => [...new Map(Object.keys(D.ecoles).filter(i => !ecole(i).supprime).flatMap(i => miss(ecole(i))).map(n => [norm(n), n.trim()])).values()].sort(ordN);
 /* temps de chaque missionnaire sur la période */
 /* marches de prière : détail classé par mois ou par missionnaire (comme les CR spirituels) */
 const marVue = () => S.mrv === 'miss' ? 'miss' : 'mois';
 const marLg = (a, x) => [dcourte(a.date), lieuP(a, x) || '–', x.tr || '', horP(x), duree(x.t), vs(x.to)];
-const marParM = l => { const o = new Map(); for (const [, a] of l) for (const x of a.parts || []) { const k = cleN(x.n), g = o.get(k) || { n: x.n, l: [], t: 0, to: null, m: new Set() }; g.l.push(marLg(a, x)); if (a.date) g.m.add(String(a.date).slice(0, 7)); g.t += x.t || 0; if (x.to != null) g.to = (g.to || 0) + x.to; o.set(k, g); } return [...o.values()].sort((a, b) => a.n.localeCompare(b.n, 'fr')); };
+const marParM = l => { const o = new Map(); for (const [, a] of l) for (const x of a.parts || []) { const k = cleN(x.n), g = o.get(k) || { n: x.n, l: [], t: 0, to: null, m: new Set() }; g.l.push(marLg(a, x)); if (a.date) g.m.add(String(a.date).slice(0, 7)); g.t += x.t || 0; if (x.to != null) g.to = (g.to || 0) + x.to; o.set(k, g); } return [...o.values()].sort((a, b) => ordN(a.n, b.n)); };
 /* total de l'année et moyenne mensuelle des marches d'un missionnaire (moyenne sur les mois où il a marché) */
 const marTot = g => { const n = g.l.length, nm = g.m?.size || 1, mq = x => `${aff(r1(x))} ${x > 1 ? 'marches' : 'marche'}`; return [['Total de l’année', mq(n), '', '', duree(g.t), aff(g.to)], [`Moyenne mensuelle (${nm} mois)`, mq(n / nm), '', '', duree(Math.round(g.t / nm)), g.to == null ? '–' : aff(r1(g.to / nm))]]; };
 function marAff(l) {
@@ -1888,7 +1891,7 @@ function avecAns(ans, fn) {
 const RTS = [...FLOW, 'crN', 'crT', 'cdN', 'cdT', 'cdV', 'veN', 'veT', 'veV', 'mpJ', 'mpN', 'mpV', 'adN', 'dimN', 'dimT', 'dimV'];
 const rtTris = ms => ms.filter(m => +m.slice(5) % 3 === 1 && ms.includes(addM(m, 2))).map(q => [q, D.mois[`rt_${q}_${addM(q, 2)}`]]).filter(([, x]) => x?.v && !x.supprime);
 function rtCalc() {
-  const ms = rtMois(), d = ms[0], f = ms.at(-1), ans = [...new Set(ms.map(annee))]; ans.forEach(chargerAn);
+  const ms = rtMois(), d = ms[0], f = ms.at(-1), ans = [...new Set([...ms, ...[...Array(12)].map((_, i) => addM(d, -1 - i))].map(annee))]; ans.forEach(chargerAn);
   if (!ans.every(anPret)) return null;
   const o = rtCalcM(ms, ans), tris = estTri(d, f) ? [] : rtTris(ms);
   for (const [q, x] of tris) {
@@ -1914,7 +1917,7 @@ function rtCalcM(ms, ans) {
   return avecAns(ans, () => {
     const ids = suivies('', ms), g = agg(ids, ms), o = {}, dans = l => l.filter(([, a]) => ms.includes(a.mois)), deb = ids.map(e => full(e, d).effAvant), fin = ids.map(e => full(e, f).effFin);
     const av = Object.entries(D.mois).find(([i, x]) => i.startsWith('rt_') && i.endsWith('_' + addM(d, -1)) && x.v)?.[1].v || {}, n = l => l.length || null;
-    o.eff0 = sum(deb) ?? av.eff1 ?? null; o.eff1 = sum(fin); o.eco0 = av.eco1 ?? nbAct(suivies('', [addM(d, -1), ...ms]), addM(d, -1)); o.eco1 = nbAct(ids, moisRef(ms)); o.loc0 = av.loc1 ?? null; o.locT = av.locT ?? null;
+    o.eff0 = sum(deb) ?? av.eff1 ?? null; o.eff1 = sum(fin); o.ecE = ids.map((e, i) => ({ n: ecole(e).nom, a: deb[i] ?? [...Array(12)].map((_, j) => D.rapports[rid(e, addM(d, -1 - j))]?.effFin).find(v => v != null) ?? null, b: fin[i] ?? null })).filter(x => x.a != null || x.b != null); o.eco0 = av.eco1 ?? nbAct(suivies('', [addM(d, -1), ...ms]), addM(d, -1)); o.eco1 = nbAct(ids, moisRef(ms)); o.loc0 = av.loc1 ?? null; o.locT = av.locT ?? null;
     const jm = jmTot(ms); for (const k of FLOW) o[k] = sum([g[k], jm?.[k]]);
     const ch = dans(auL('chambre')), ve = dans(auL('veillees')), ma = dans(auL('marches')), re = dans(reunionsA());
     o.cdN = n(ch); o.cdT = totK(ch, 'temps'); o.cdV = totK(ch, 'volume'); o.veN = n(ve); o.veT = totK(ve, 'temps'); o.veV = totK(ve, 'volume'); o.mpN = n(ma); o.mpP = n(parMiss(ma)); o.mpV = totK(ma, 'volume'); o.adN = n(re);
@@ -1930,10 +1933,12 @@ function rtCalcM(ms, ans) {
     return o;
   });
 }
+/* effectifs de chaque école au début et à la fin de la période, avec le total */
+const rtEcE = a => { const l = a?.ecE || [], v = x => x == null ? '–' : aff(x), t = k => sum(l.map(x => x[k])); return [...l.map(x => [x.n, v(x.a), v(x.b), x.a != null && x.b != null ? sg(x.b - x.a) : '–']), ['Total des écoles', v(t('a')), v(t('b')), t('a') != null && t('b') != null ? sg(t('b') - t('a')) : '–']]; };
 const RTA = [['adA', 'adultes', 'Adultes présents'], ['adD', 'ados', 'Ados présents'], ['adG', 'agneaux', 'Agneaux présents'], ['adP', 'priere', 'Temps de prière investi', 't'], ['adF', 'depenses', 'Dépenses', 'f']];
 const rtV = (k, a) => rtDoc().v?.[k] ?? a?.[k] ?? null, rtF = (v, t) => v == null ? '' : t === 't' ? duree(v) : t === 'f' ? argent(v) : aff(v);
 /* une personne : ce qui est écrit à la main complète ce que donnent les CR mensuels */
-const rtCR = a => { const z = rtDoc().cr || {}; return [...new Set([...Object.keys(a?.cr || {}), ...Object.keys(z)])].filter(k => !z[k]?.retire).map(k => ({ k, n: z[k]?.n ?? a?.cr?.[k]?.n ?? '', o: z[k]?.o ?? 50, livres: z[k]?.livres || '', v: (m, c) => z[k]?.mo?.[m]?.[c] ?? a?.cr?.[k]?.mo?.[m]?.[c] ?? '' })).sort((x, y) => x.o - y.o || x.n.localeCompare(y.n, 'fr')); };
+const rtCR = a => { const z = rtDoc().cr || {}; return [...new Set([...Object.keys(a?.cr || {}), ...Object.keys(z)])].filter(k => !z[k]?.retire).map(k => ({ k, n: z[k]?.n ?? a?.cr?.[k]?.n ?? '', o: z[k]?.o ?? 50, livres: z[k]?.livres || '', v: (m, c) => z[k]?.mo?.[m]?.[c] ?? a?.cr?.[k]?.mo?.[m]?.[c] ?? '' })).sort((x, y) => rangM(x.n) - rangM(y.n) || x.o - y.o || x.n.localeCompare(y.n, 'fr')); };
 const rtInfo = (k, a, t) => { const v = rtDoc().v?.[k], c = a?.[k]; return c == null ? '' : v == null ? 'Calculé par l’application' : v === c ? '' : `L’application compte ${rtF(c, t)}`; };
 V.rapport = () => {
   const [d, f] = rtPer(), ms = rtMois(), a = rtCalc(), z = rtDoc(), plage = S.rp === 'plage', anx = [...new Set(moisN().concat(NOWM).map(m => +m.slice(0, 4)))].sort((x, y) => y - x);
@@ -1947,7 +1952,7 @@ V.rapport = () => {
     ${deja.length ? `<p class="mut" style="margin:16px 0 8px">Rapports déjà remplis :</p><div class="acts">${deja.map(([x, y]) => btn('rtouv', rtNom(x, y), `data-d="${x}" data-f="${y}" aria-pressed="${x === d && y === f}"`)).join('')}</div>` : ''}</section>
   ${!a ? '<p class="empty">Chargement des mois choisis…</p>' : `<h2 style="margin:26px 0 12px">${rtNom()}</h2>${a.tris?.length ? `<p class="note" style="margin:0 0 14px">Pour ${a.tris.map(q => rtNom(q, addM(q, 2))).join(', ').replace(/, ([^,]*)$/, ' et $1')}, les chiffres viennent des rapports trimestriels déjà remplis ; pour les autres mois, des CR mensuels des écoles.</p>` : ''}
   <section class="card"><h2>En-tête</h2><div class="grp"><label class="f w"><span>Titre</span><input class="in" id="rt-titre" data-rx="titre" value="${E(z.titre ?? RT0.titre)}"></label><label class="f w"><span>Champ de conquête</span><input class="in" id="rt-champ" data-rx="champ" value="${E(z.champ ?? RT0.champ)}"></label></div></section>
-  <section class="card"><h2>I. Effectifs</h2>${bloc('Disciples déclarés', c('eff0', 'Fin ' + mo) + c('eff1', 'Fin ' + fi) + sp('eff'), 'g3v')}${bloc('Écoles avec œuvre de conquête', c('eco0', 'Fin ' + mo) + c('eco1', 'Fin ' + fi) + sp('eco'), 'g3v')}${bloc('Localités atteintes', c('loc0', 'Fin ' + mo) + c('loc1', 'Fin ' + fi) + c('locT', 'Total des localités'), 'g3v')}</section>
+  <section class="card"><h2>I. Effectifs</h2>${bloc('Disciples déclarés', c('eff0', 'Fin ' + mo) + c('eff1', 'Fin ' + fi) + sp('eff'), 'g3v')}${bloc('Écoles avec œuvre de conquête', c('eco0', 'Fin ' + mo) + c('eco1', 'Fin ' + fi) + sp('eco'), 'g3v')}${bloc('Localités atteintes', c('loc0', 'Fin ' + mo) + c('loc1', 'Fin ' + fi) + c('locT', 'Total des localités'), 'g3v')}${a.ecE?.length ? `<h3>Effectifs par école</h3><div class="scroll"><table class="serre"><thead><tr><th>École</th><th>Fin ${E(mo)}</th><th>Fin ${E(fi)}</th><th>Variation</th></tr></thead><tbody>${rtEcE(a).map((r, i, l) => `<tr${i === l.length - 1 ? ' style="font-weight:700;background:rgba(127,127,127,.12)"' : ''}>${r.map((v, j) => `<td${j ? '' : ' class="l"'}>${E(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="mut sm">D’après les CR mensuels des écoles (ou le dernier effectif connu).</p>` : ''}</section>
   <section class="card"><h2>II. Activités</h2>
     ${bloc('Croisades de prière', c('crN', 'Nombre') + c('crT', 'Temps mis', 't'), 'g3v')}${bloc('Chambres de prière', c('cdN', 'Nombre') + c('cdT', 'Temps mis', 't') + c('cdV', 'Volume des prières investies', 't'), 'g3v')}
     ${bloc('Jeûnes complets', JK.map(k => c(k, RUB.jeune[1][k])).join(''), 'j')}
@@ -1981,6 +1986,7 @@ function docRT() {
   return { fichier: `Rapport_${slug(per)}`, parties: [{ nom: 'Rapport', blocs: [
     { t: 'titre', x: (z.titre ?? RT0.titre).toUpperCase() }, { t: 'titre', x: `RAPPORT : ${per.toUpperCase()}` }, { t: 'p', x: `Champ de conquête : ${z.champ ?? RT0.champ}` },
     { t: 'h', x: 'I. Effectifs' }, tbl(['Désignation', 'Fin ' + lm(addM(d, -1)), 'Fin ' + lm(f), 'Variation'], [['Nombre de disciples déclarés', g('eff0'), g('eff1'), dif('eff')], ['Nombre d’écoles avec œuvre de conquête', g('eco0'), g('eco1'), dif('eco')], ['Localités atteintes sur total des localités', loc('loc0'), loc('loc1'), dif('loc')]]),
+    ...(a?.ecE?.length ? [{ t: 'h', x: 'Effectifs par école' }, tbl(['École', 'Fin ' + lm(addM(d, -1)), 'Fin ' + lm(f), 'Variation'], rtEcE(a), { total: true })] : []),
     { t: 'h', x: 'II. Activités' }, tbl(['Prière', 'Nombre', 'Temps mis', 'Volume'], [['Croisades de prière', g('crN'), g('crT', 't'), ''], ['Chambres de prière', g('cdN'), g('cdT', 't'), g('cdV', 't')], ['Veillées de conquête', g('veN'), g('veT', 't'), g('veV', 't')]]),
     { t: 'h', x: 'Nombre de jeûnes complets' }, tbl(JK.map(k => RUB.jeune[1][k]), [JK.map(k => sv(k))]),
     { t: 'h', x: 'Évangélisation' }, tbl(['Évangélisation', 'Nombre', 'Invités ou contactés', 'Engagés'], [['En salle', g('salN'), g('salI'), g('salE')], ['Autres actions (plein air, sorties massives…)', g('actN'), g('actC'), g('actE')]]), tbl(['Repentances détaillées', 'Nouveaux intégrés', 'Baptêmes'], [[g('rep'), g('int'), g('bap')]]),
