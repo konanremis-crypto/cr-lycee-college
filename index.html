@@ -157,7 +157,7 @@ body{background:radial-gradient(1000px 460px at 85% -120px,light-dark(#f3c34e1c,
 (function () {
   'use strict';
   const CFG = {"apiKey":"AIzaSyC0NTss7cao94U43W2-ubrXf9LUv0Ez64w","authDomain":"cr-lycee-college.firebaseapp.com","projectId":"cr-lycee-college","storageBucket":"cr-lycee-college.firebasestorage.app","messagingSenderId":"131940412155","appId":"1:131940412155:web:bde334ecf12817be2fde5e"};
-  const VERSION = '8f7b5685a3dd';
+  const VERSION = '4b040fc7a8af';
   const ADMIN = { mail: 'gbangbo.konan@hydragecinternational.com', nom: 'KONAN Gbangbo Rémis' };
   const ROLES = { lecteur: 'Lecteur : consulte seulement', missionnaire: 'Missionnaire : remplit les CR', responsable: 'Responsable : tout, y compris les utilisateurs' };
   const RC = { lecteur: 'Lecteur', missionnaire: 'Missionnaire', responsable: 'Responsable' };
@@ -1942,9 +1942,9 @@ function rtCalc() {
   /* effectifs de fin de période : le dernier trimestre rempli, si les CR des écoles n'en donnent pas */
   /* effectifs : début et fin de période pris dans le trimestre rempli qui commence ou finit la période, sinon dans les CR des écoles */
   const t0 = tris.find(([q]) => q === d)?.[1].v, t1 = tris.find(([q]) => addM(q, 2) === f)?.[1].v, fin = tris.at(-1)?.[1].v;
-  if (t0) for (const k of ['eff0', 'eco0', 'loc0']) if (t0[k] != null) o[k] = t0[k];
-  if (t1) for (const k of ['eff1', 'eco1', 'loc1', 'locT']) if (t1[k] != null) o[k] = t1[k];
-  if (fin) for (const k of ['eff1', 'eco1', 'loc1', 'locT']) if (o[k] == null && fin[k] != null) o[k] = fin[k];
+  if (t0) for (const k of ['eff0', 'eco0', 'ecf0']) if (t0[k] != null) o[k] = t0[k];
+  if (t1) for (const k of ['eff1', 'eco1', 'ecf1', 'ecfT']) if (t1[k] != null) o[k] = t1[k];
+  if (fin) for (const k of ['eff1', 'eco1', 'ecf1', 'ecfT']) if (o[k] == null && fin[k] != null) o[k] = fin[k];
   o.tris = tris.map(([q]) => q);
   return o;
 }
@@ -1954,7 +1954,8 @@ function rtCalcM(ms, ans) {
     const ids = suivies('', ms), g = agg(ids, ms), o = {}, dans = l => l.filter(([, a]) => ms.includes(a.mois)), deb = ids.map(e => full(e, d).effAvant), fin = ids.map(e => full(e, f).effFin);
     const av = Object.entries(D.mois).find(([i, x]) => i.startsWith('rt_') && i.endsWith('_' + addM(d, -1)) && x.v)?.[1].v || {}, n = l => l.length || null;
     o.eff0 = sum(deb) ?? av.eff1 ?? null; o.eff1 = sum(fin); const s0 = filtreE ? null : recSansN(addM(d, -1)), s1 = filtreE ? null : recSansN(f); if (s0 && sum(deb) != null) o.eff0 += s0; if (s1 && sum(fin) != null) o.eff1 += s1;
-    o.ecE = ids.map((e, i) => ({ e, o: actif(e, moisRef(ms)), n: ecole(e).nom, a: deb[i] ?? [...Array(12)].map((_, j) => D.rapports[rid(e, addM(d, -1 - j))]?.effFin).find(v => v != null) ?? null, b: fin[i] ?? null })).filter(x => x.a != null || x.b != null); if (s0 || s1) o.ecE.push({ e: '_sans', o: false, n: 'Élèves dont l’école n’est pas encore connue (recensement)', a: s0, b: s1 }); o.eco0 = av.eco1 ?? nbAct(suivies('', [addM(d, -1), ...ms]), addM(d, -1)); o.eco1 = nbAct(ids, moisRef(ms)); o.loc0 = av.loc1 ?? null; o.locT = av.locT ?? null;
+    o.ecE = ids.map((e, i) => ({ e, o: actif(e, moisRef(ms)), n: ecole(e).nom, a: deb[i] ?? [...Array(12)].map((_, j) => D.rapports[rid(e, addM(d, -1 - j))]?.effFin).find(v => v != null) ?? null, b: fin[i] ?? null })).filter(x => x.a != null || x.b != null); if (s0 || s1) o.ecE.push({ e: '_sans', o: false, n: 'Élèves dont l’école n’est pas encore connue (recensement)', a: s0, b: s1 }); o.eco0 = av.eco1 ?? nbAct(suivies('', [addM(d, -1), ...ms]), addM(d, -1)); o.eco1 = nbAct(ids, moisRef(ms)); /* écoles où il y a au moins un frère : effectif de début (ou de fin) supérieur à zéro, sur le total des écoles */
+    { const z = o.ecE.filter(x => x.e !== '_sans'), n0 = z.filter(x => x.a > 0).length, n1 = z.filter(x => x.b > 0).length; o.ecf0 = n0 || (av.ecf1 ?? null); o.ecf1 = n1 || null; o.ecfT = n0 || n1 ? ids.length : av.ecfT ?? null; }
     const jm = jmTot(ms); for (const k of FLOW) o[k] = sum([g[k], jm?.[k]]);
     const ch = dans(auL('chambre')), ve = dans(auL('veillees')), ma = dans(auL('marches')), re = dans(reunionsA());
     o.cdN = n(ch); o.cdT = totK(ch, 'temps'); o.cdV = totK(ch, 'volume'); o.veN = n(ve); o.veT = totK(ve, 'temps'); o.veV = totK(ve, 'volume'); o.mpN = n(ma); o.mpP = n(parMiss(ma)); o.mpV = totK(ma, 'volume'); o.adN = n(re);
@@ -1999,7 +2000,7 @@ V.rapport = () => {
     ${deja.length ? `<p class="mut" style="margin:16px 0 8px">Rapports déjà remplis :</p><div class="acts">${deja.map(([x, y]) => btn('rtouv', rtNom(x, y), `data-d="${x}" data-f="${y}" aria-pressed="${x === d && y === f}"`)).join('')}</div>` : ''}</section>
   ${!a ? '<p class="empty">Chargement des mois choisis…</p>' : `<h2 style="margin:26px 0 12px">${rtNom()}</h2>${a.tris?.length ? `<p class="note" style="margin:0 0 14px">Pour ${a.tris.map(q => rtNom(q, addM(q, 2))).join(', ').replace(/, ([^,]*)$/, ' et $1')}, les chiffres viennent des rapports trimestriels déjà remplis ; pour les autres mois, des CR mensuels des écoles.</p>` : ''}
   <section class="card"><h2>En-tête</h2><div class="grp"><label class="f w"><span>Titre</span><input class="in" id="rt-titre" data-rx="titre" value="${E(z.titre ?? RT0.titre)}"></label><label class="f w"><span>Champ de conquête</span><input class="in" id="rt-champ" data-rx="champ" value="${E(z.champ ?? RT0.champ)}"></label></div></section>
-  <section class="card"><h2>I. Effectifs</h2>${bloc('Disciples déclarés', c('eff0', 'Fin ' + mo) + c('eff1', 'Fin ' + fi) + sp('eff'), 'g3v')}${bloc('Écoles avec œuvre de conquête', c('eco0', 'Fin ' + mo) + c('eco1', 'Fin ' + fi) + sp('eco'), 'g3v')}${bloc('Localités atteintes', c('loc0', 'Fin ' + mo) + c('loc1', 'Fin ' + fi) + c('locT', 'Total des localités'), 'g3v')}${a.ecE?.length ? `<h3>Effectifs par école</h3><div class="scroll"><table class="serre"><thead><tr><th>École</th><th>Fin ${E(mo)}</th><th>Fin ${E(fi)}</th><th>Variation</th></tr></thead><tbody>${rtEcE(a).map(r => r.grp ? `<tr><td class="l" colspan="4" style="font-weight:700;padding-top:12px">${E(r.grp)}</td></tr>` : `<tr${r.st ? ' style="font-weight:700;background:rgba(127,127,127,.12)"' : ''}>${(r.st || r).map((v, j) => `<td${j ? '' : ' class="l"'}>${E(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="mut sm">D’après les CR mensuels des écoles (ou le dernier effectif connu).</p>` : ''}</section>
+  <section class="card"><h2>I. Effectifs</h2>${bloc('Disciples déclarés', c('eff0', 'Fin ' + mo) + c('eff1', 'Fin ' + fi) + sp('eff'), 'g3v')}${bloc('Écoles avec œuvre de conquête', c('eco0', 'Fin ' + mo) + c('eco1', 'Fin ' + fi) + sp('eco'), 'g3v')}${bloc('Écoles où il y a au moins un frère', c('ecf0', 'Fin ' + mo) + c('ecf1', 'Fin ' + fi) + c('ecfT', 'Total des écoles'), 'g3v')}${a.ecE?.length ? `<h3>Effectifs par école</h3><div class="scroll"><table class="serre"><thead><tr><th>École</th><th>Fin ${E(mo)}</th><th>Fin ${E(fi)}</th><th>Variation</th></tr></thead><tbody>${rtEcE(a).map(r => r.grp ? `<tr><td class="l" colspan="4" style="font-weight:700;padding-top:12px">${E(r.grp)}</td></tr>` : `<tr${r.st ? ' style="font-weight:700;background:rgba(127,127,127,.12)"' : ''}>${(r.st || r).map((v, j) => `<td${j ? '' : ' class="l"'}>${E(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="mut sm">D’après les CR mensuels des écoles (ou le dernier effectif connu).</p>` : ''}</section>
   <section class="card"><h2>II. Activités</h2>
     ${bloc('Croisades de prière', c('crN', 'Nombre') + c('crT', 'Temps mis', 't'), 'g3v')}${bloc('Chambres de prière', c('cdN', 'Nombre') + c('cdT', 'Temps mis', 't') + c('cdV', 'Volume des prières investies', 't'), 'g3v')}
     ${bloc('Jeûnes complets', JK.map(k => c(k, RUB.jeune[1][k])).join(''), 'j')}
@@ -2028,11 +2029,11 @@ function rtEcrit(t, fini) {
 const lireLivres = t => String(t || '').split('\n').map(x => x.trim()).filter(Boolean).map(x => { const [a, ...b] = x.split(/\s*;\s*/); return [a, b.join(' ; ')]; });
 function docRT() {
   const a = rtCalc(), z = rtDoc(), [d, f] = rtPer(), ms = rtMois(), T = estTri(d, f), g = (k, t) => { const v = rtV(k, a); return v == null ? '–' : rtF(v, t); }, dif = k => { const x = rtV(k + 1, a), y = rtV(k + 0, a); return x != null && y != null ? sg(x - y) : '–'; };
-  const sv = (k, t = 'n') => rtV(k, a) == null ? '' : rtF(rtV(k, a), t), loc = k => rtV(k, a) == null ? '–' : rtV('locT', a) == null ? g(k) : `${g(k)} / ${g('locT')}`, mo = (z1, m) => new Set(ms.map(x => x.slice(0, 4))).size > 1 ? lm(m) : MOIS[+m.slice(5) - 1];
+  const sv = (k, t = 'n') => rtV(k, a) == null ? '' : rtF(rtV(k, a), t), loc = k => rtV(k, a) == null ? '–' : rtV('ecfT', a) == null ? g(k) : `${g(k)} / ${g('ecfT')}`, mo = (z1, m) => new Set(ms.map(x => x.slice(0, 4))).size > 1 ? lm(m) : MOIS[+m.slice(5) - 1];
   const per = T ? `${TRI4[(+d.slice(5) - 1) / 3]} trimestre ${d.slice(0, 4)}` : d === f ? lm(d) : `${lm(d)} à ${lm(f)}`, li = x => ({ t: 'p', x: x.map(y => '• ' + y).join('\n') }), par = t => String(t || '').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean), tem = par(z.tem), plan = String(z.plan || '').split('\n').map(x => x.trim()).filter(Boolean), cr = rtCR(a).filter(x => okM(x.n));
   return { fichier: `Rapport_${slug(per)}`, parties: [{ nom: 'Rapport', blocs: [
     { t: 'titre', x: (z.titre ?? RT0.titre).toUpperCase() }, { t: 'titre', x: `RAPPORT : ${per.toUpperCase()}` }, { t: 'p', x: `Champ de conquête : ${z.champ ?? RT0.champ}` },
-    { t: 'h', x: 'I. Effectifs' }, tbl(['Désignation', 'Fin ' + lm(addM(d, -1)), 'Fin ' + lm(f), 'Variation'], [['Nombre de disciples déclarés', g('eff0'), g('eff1'), dif('eff')], ['Nombre d’écoles avec œuvre de conquête', g('eco0'), g('eco1'), dif('eco')], ['Localités atteintes sur total des localités', loc('loc0'), loc('loc1'), dif('loc')]]),
+    { t: 'h', x: 'I. Effectifs' }, tbl(['Désignation', 'Fin ' + lm(addM(d, -1)), 'Fin ' + lm(f), 'Variation'], [['Nombre de disciples déclarés', g('eff0'), g('eff1'), dif('eff')], ['Nombre d’écoles avec œuvre de conquête', g('eco0'), g('eco1'), dif('eco')], ['Écoles où il y a au moins un frère (sur le total des écoles)', loc('ecf0'), loc('ecf1'), dif('ecf')]]),
     ...(a?.ecE?.length ? [{ t: 'h', x: 'Effectifs par école' }, (t => tbl(['École', 'Fin ' + lm(addM(d, -1)), 'Fin ' + lm(f), 'Variation'], t.lignes, { gras: t.gras }))(rtEcT(a))] : []),
     { t: 'h', x: 'II. Activités' }, tbl(['Prière', 'Nombre', 'Temps mis', 'Volume'], [['Croisades de prière', g('crN'), g('crT', 't'), ''], ['Chambres de prière', g('cdN'), g('cdT', 't'), g('cdV', 't')], ['Veillées de conquête', g('veN'), g('veT', 't'), g('veV', 't')]]),
     { t: 'h', x: 'Nombre de jeûnes complets' }, tbl(JK.map(k => RUB.jeune[1][k]), [JK.map(k => sv(k))]),
