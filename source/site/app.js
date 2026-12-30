@@ -1253,9 +1253,34 @@ function avecAns(ans, fn) {
   const g = { rapports: D.rapports, actions: D.actions, presences: D.presences };
   try { for (const c in g) D[c] = Object.assign({}, ...ans.map(a => SUBS.includes(a) ? g[c] : XA[a]?.[c] || {})); return fn(); } finally { Object.assign(D, g); }
 }
+/* trimestres déjà remplis dans « Rapport trimestriel » : leurs chiffres remplacent ce que donnent les CR mensuels de ces mois
+   (avant septembre 2026, les CR n'étaient pas encore saisis école par école) */
+const RTS = [...FLOW, 'crN', 'crT', 'cdN', 'cdT', 'cdV', 'veN', 'veT', 'veV', 'mpJ', 'mpN', 'mpV', 'adN', 'dimN', 'dimT', 'dimV'];
+const rtTris = ms => ms.filter(m => +m.slice(5) % 3 === 1 && ms.includes(addM(m, 2))).map(q => [q, D.mois[`rt_${q}_${addM(q, 2)}`]]).filter(([, x]) => x?.v && !x.supprime);
 function rtCalc() {
   const ms = rtMois(), d = ms[0], f = ms.at(-1), ans = [...new Set(ms.map(annee))]; ans.forEach(chargerAn);
   if (!ans.every(anPret)) return null;
+  const o = rtCalcM(ms, ans), tris = estTri(d, f) ? [] : rtTris(ms);
+  for (const [q, x] of tris) {
+    const qm = [q, addM(q, 1), addM(q, 2)], c = rtCalcM(qm, ans), s = x.v;
+    const moy = (k, w) => { if (s[k] == null) return; const nR = (o[w] ?? 0) - (c[w] ?? 0), tR = (o[k] ?? 0) * (o[w] ?? 0) - (c[k] ?? 0) * (c[w] ?? 0), nS = s[w] ?? 0, t = nR + nS; o[k] = t ? Math.round((tR + s[k] * nS) / t) : s[k]; };
+    moy('dimP', 'dimN'); moy('dimE', 'dimN');
+    for (const k of RTS) if (s[k] != null) o[k] = (o[k] ?? 0) - (c[k] ?? 0) + s[k];
+    if (s.mpP != null) o.mpP = Math.max(o.mpP ?? 0, s.mpP);
+    for (const m of qm) for (const [k] of RTA) if (s[k + m] != null) o[k + m] = s[k + m];
+    if (x.tem) o.tem = [...o.tem, ...String(x.tem).split(/\n\s*\n/).map(t => t.trim()).filter(Boolean).map(t => `${rtNom(q, addM(q, 2))} : ${t}`)];
+  }
+  /* effectifs de fin de période : le dernier trimestre rempli, si les CR des écoles n'en donnent pas */
+  /* effectifs : début et fin de période pris dans le trimestre rempli qui commence ou finit la période, sinon dans les CR des écoles */
+  const t0 = tris.find(([q]) => q === d)?.[1].v, t1 = tris.find(([q]) => addM(q, 2) === f)?.[1].v, fin = tris.at(-1)?.[1].v;
+  if (t0) for (const k of ['eff0', 'eco0', 'loc0']) if (t0[k] != null) o[k] = t0[k];
+  if (t1) for (const k of ['eff1', 'eco1', 'loc1', 'locT']) if (t1[k] != null) o[k] = t1[k];
+  if (fin) for (const k of ['eff1', 'eco1', 'loc1', 'locT']) if (o[k] == null && fin[k] != null) o[k] = fin[k];
+  o.tris = tris.map(([q]) => q);
+  return o;
+}
+function rtCalcM(ms, ans) {
+  const d = ms[0], f = ms.at(-1);
   return avecAns(ans, () => {
     const ids = suivies('', ms), g = agg(ids, ms), o = {}, dans = l => l.filter(([, a]) => ms.includes(a.mois)), deb = ids.map(e => full(e, d).effAvant), fin = ids.map(e => full(e, f).effFin);
     const av = Object.entries(D.mois).find(([i, x]) => i.startsWith('rt_') && i.endsWith('_' + addM(d, -1)) && x.v)?.[1].v || {}, n = l => l.length || null;
@@ -1290,7 +1315,7 @@ V.rapport = () => {
   <section class="card"><h2>Période</h2><div class="seg" role="group" aria-label="Période"><button type="button" data-a="set" data-k="rp" data-v="" aria-pressed="${!plage}">Un trimestre</button><button type="button" data-a="set" data-k="rp" data-v="plage" aria-pressed="${plage}">Une plage de mois</button></div>
     <div class="flt" style="margin:14px 0 0">${plage ? choix('rt-d', 'Du mois de', moisRt().map(m => [m, lm(m)]), d) + choix('rt-f', 'Au mois de', moisRt().map(m => [m, lm(m)]), f) : choix('rt-q', 'Trimestre', anx.flatMap(y => [3, 2, 1, 0].map(q => [`${y}-${p2(q * 3 + 1)}`, `${TRI4[q]} trimestre ${y} (${MOIS[q * 3].toLowerCase()} à ${MOIS[q * 3 + 2].toLowerCase()})`])), estTri(d, f) ? d : '')}</div>
     ${deja.length ? `<p class="mut" style="margin:16px 0 8px">Rapports déjà remplis :</p><div class="acts">${deja.map(([x, y]) => btn('rtouv', rtNom(x, y), `data-d="${x}" data-f="${y}" aria-pressed="${x === d && y === f}"`)).join('')}</div>` : ''}</section>
-  ${!a ? '<p class="empty">Chargement des mois choisis…</p>' : `<h2 style="margin:26px 0 12px">${rtNom()}</h2>
+  ${!a ? '<p class="empty">Chargement des mois choisis…</p>' : `<h2 style="margin:26px 0 12px">${rtNom()}</h2>${a.tris?.length ? `<p class="note" style="margin:0 0 14px">Pour ${a.tris.map(q => rtNom(q, addM(q, 2))).join(', ').replace(/, ([^,]*)$/, ' et $1')}, les chiffres viennent des rapports trimestriels déjà remplis ; pour les autres mois, des CR mensuels des écoles.</p>` : ''}
   <section class="card"><h2>En-tête</h2><div class="grp"><label class="f w"><span>Titre</span><input class="in" id="rt-titre" data-rx="titre" value="${E(z.titre ?? RT0.titre)}"></label><label class="f w"><span>Champ de conquête</span><input class="in" id="rt-champ" data-rx="champ" value="${E(z.champ ?? RT0.champ)}"></label></div></section>
   <section class="card"><h2>I. Effectifs</h2>${bloc('Disciples déclarés', c('eff0', 'Fin ' + mo) + c('eff1', 'Fin ' + fi) + sp('eff'), 'g3v')}${bloc('Écoles avec œuvre de conquête', c('eco0', 'Fin ' + mo) + c('eco1', 'Fin ' + fi) + sp('eco'), 'g3v')}${bloc('Localités atteintes', c('loc0', 'Fin ' + mo) + c('loc1', 'Fin ' + fi) + c('locT', 'Total des localités'), 'g3v')}</section>
   <section class="card"><h2>II. Activités</h2>
